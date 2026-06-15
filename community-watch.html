@@ -184,9 +184,12 @@ nav{flex:none;display:flex;background:var(--surface);border-top:1px solid var(--
   align-items:flex-end;animation:fade .2s ease}
 .scrim.show{display:flex}
 @keyframes fade{from{opacity:0}to{opacity:1}}
-.sheet{background:var(--surface);width:100%;max-height:90dvh;overflow-y:auto;border-radius:24px 24px 0 0;
+.sheet{background:var(--surface);width:100%;max-height:90dvh;overflow-y:auto;border-radius:24px 24px 0 0;position:relative;
   padding:8px 18px calc(20px + env(safe-area-inset-bottom));animation:up .28s cubic-bezier(.2,.8,.2,1)}
 @keyframes up{from{transform:translateY(100%)}to{transform:translateY(0)}}
+.sheet-x{position:absolute;top:12px;inset-inline-end:14px;width:34px;height:34px;border-radius:50%;
+  background:var(--line);color:var(--ink);font-size:18px;line-height:1;display:flex;align-items:center;
+  justify-content:center;z-index:2}
 .grip{width:38px;height:4px;background:var(--line);border-radius:2px;margin:8px auto 14px}
 .sheet h2{font-family:"Bricolage Grotesque";font-weight:800;font-size:21px;margin:0 0 4px;letter-spacing:-.02em}
 .sheet .sub{margin:0 0 18px;font-size:13.5px;color:var(--muted);line-height:1.45}
@@ -470,6 +473,7 @@ body.big-markers .mk span{font-size:16px}
 <div class="scrim" id="reportScrim">
   <div class="sheet" role="dialog" aria-label="New report">
     <div class="grip"></div>
+    <button class="sheet-x" id="closeReport" aria-label="Close" data-i18n-aria="btn_cancel">✕</button>
     <div id="stepType">
       <h2 data-i18n="rpt_q">What do you see?</h2>
       <p class="sub" data-i18n="rpt_sub">Report public activity only. Don't include names, faces, plates, or home addresses of any person.</p>
@@ -499,6 +503,7 @@ body.big-markers .mk span{font-size:16px}
 <div class="scrim" id="aboutScrim">
   <div class="sheet" role="dialog" aria-label="About">
     <div class="grip"></div>
+    <button class="sheet-x" id="closeAboutX" aria-label="Close" data-i18n-aria="btn_cancel">✕</button>
     <h2 data-i18n="about_title">About this tool</h2>
     <p class="sub" data-i18n="about_sub">A community-awareness map for sharing observations of immigration enforcement activity in public. Anonymous and crowdsourced.</p>
 
@@ -1085,12 +1090,12 @@ const I18N = {
  }
 };
 const I18N_EXTRA = {
- en:{ area_yours:"your area", ls_latest:"Latest in {area}:", loc_using:"📍 Using your current location", loc_setmap:"📍 Location set from map", share_title:"Community Watch trends", share_text:"Community Watch — most reported activity ({label}): {top}. {n} reports total." },
- es:{ area_yours:"tu zona", ls_latest:"Lo más reciente en {area}:", loc_using:"📍 Usando tu ubicación actual", loc_setmap:"📍 Ubicación fijada en el mapa", share_title:"Tendencias de Community Watch", share_text:"Community Watch — actividad más reportada ({label}): {top}. {n} reportes en total." },
- pt:{ area_yours:"sua área", ls_latest:"Mais recente em {area}:", loc_using:"📍 Usando sua localização atual", loc_setmap:"📍 Localização definida no mapa", share_title:"Tendências do Community Watch", share_text:"Community Watch — atividade mais relatada ({label}): {top}. {n} relatos no total." },
- fr:{ area_yours:"votre zone", ls_latest:"Dernier à {area} :", loc_using:"📍 Position actuelle utilisée", loc_setmap:"📍 Position définie sur la carte", share_title:"Tendances de Community Watch", share_text:"Community Watch — activité la plus signalée ({label}) : {top}. {n} signalements au total." },
- so:{ area_yours:"aagaaga", ls_latest:"Kuwa ugu dambeeyay ee {area}:", loc_using:"📍 La isticmaalayo goobtaada hadda", loc_setmap:"📍 Goobta waxaa laga dejiyey khariidadda", share_title:"Isbeddellada Community Watch", share_text:"Community Watch — hawsha ugu badan ee la soo sheegay ({label}): {top}. Wadarta {n} warbixin." },
- ar:{ area_yours:"منطقتك", ls_latest:"آخر ما في {area}:", loc_using:"📍 يُستخدم موقعك الحالي", loc_setmap:"📍 تم تحديد الموقع من الخريطة", share_title:"اتجاهات Community Watch", share_text:"Community Watch — أكثر نشاط مُبلَّغ عنه ({label}): {top}. الإجمالي {n} بلاغًا." }
+ en:{ area_yours:"your area", loc_mapcenter:"Using map center — tap map to adjust", ls_latest:"Latest in {area}:", loc_using:"📍 Using your current location", loc_setmap:"📍 Location set from map", share_title:"Community Watch trends", share_text:"Community Watch — most reported activity ({label}): {top}. {n} reports total." },
+ es:{ area_yours:"tu zona", loc_mapcenter:"Usando el centro del mapa — toca el mapa para ajustar", ls_latest:"Lo más reciente en {area}:", loc_using:"📍 Usando tu ubicación actual", loc_setmap:"📍 Ubicación fijada en el mapa", share_title:"Tendencias de Community Watch", share_text:"Community Watch — actividad más reportada ({label}): {top}. {n} reportes en total." },
+ pt:{ area_yours:"sua área", loc_mapcenter:"Usando o centro do mapa — toque no mapa para ajustar", ls_latest:"Mais recente em {area}:", loc_using:"📍 Usando sua localização atual", loc_setmap:"📍 Localização definida no mapa", share_title:"Tendências do Community Watch", share_text:"Community Watch — atividade mais relatada ({label}): {top}. {n} relatos no total." },
+ fr:{ area_yours:"votre zone", loc_mapcenter:"Centre de la carte utilisé — touchez la carte pour ajuster", ls_latest:"Dernier à {area} :", loc_using:"📍 Position actuelle utilisée", loc_setmap:"📍 Position définie sur la carte", share_title:"Tendances de Community Watch", share_text:"Community Watch — activité la plus signalée ({label}) : {top}. {n} signalements au total." },
+ so:{ area_yours:"aagaaga", loc_mapcenter:"Waxaa la isticmaalayaa bartamaha khariidadda — taabo khariidadda si aad u hagaajiso", ls_latest:"Kuwa ugu dambeeyay ee {area}:", loc_using:"📍 La isticmaalayo goobtaada hadda", loc_setmap:"📍 Goobta waxaa laga dejiyey khariidadda", share_title:"Isbeddellada Community Watch", share_text:"Community Watch — hawsha ugu badan ee la soo sheegay ({label}): {top}. Wadarta {n} warbixin." },
+ ar:{ area_yours:"منطقتك", loc_mapcenter:"يُستخدم مركز الخريطة — اضغط على الخريطة للضبط", ls_latest:"آخر ما في {area}:", loc_using:"📍 يُستخدم موقعك الحالي", loc_setmap:"📍 تم تحديد الموقع من الخريطة", share_title:"اتجاهات Community Watch", share_text:"Community Watch — أكثر نشاط مُبلَّغ عنه ({label}): {top}. الإجمالي {n} بلاغًا." }
 };
 for(const L in I18N_EXTRA) Object.assign(I18N[L], I18N_EXTRA[L]);
 function curLang(){ return SUPPORTED_LANGS.includes(settings.lang) ? settings.lang : "en"; }
@@ -1271,7 +1276,7 @@ function pickType(k){
   $("#stepType").classList.add("hide");
   $("#stepConfirm").classList.remove("hide");
   // Default to the current map center so you can always submit; then try to upgrade to GPS.
-  const c=map.getCenter(); setLoc([round(c.lat),round(c.lng)], "Using map center — tap map to adjust");
+  const c=map.getCenter(); setLoc([round(c.lat),round(c.lng)], tr("loc_mapcenter"));
   autoLocate();
 }
 function updateSubmit(){ $("#submitReport").disabled = !(pendingType && pendingCoord); }
@@ -1287,6 +1292,13 @@ function autoLocate(){
     p=>setLoc([round(p.coords.latitude), round(p.coords.longitude)], tr("loc_using")),
     ()=>{ s.classList.add("warn"); s.textContent=tr("loc_failgps"); },
     {enableHighAccuracy:true, timeout:8000});
+}
+function closeReport(){
+  $("#reportScrim").classList.remove("show");
+  stopPlacing();
+  pendingType=null; pendingCoord=null;
+  $("#stepConfirm").classList.add("hide");
+  $("#stepType").classList.remove("hide");
 }
 function tapMapForReport(){
   $("#reportScrim").classList.remove("show");
@@ -1512,6 +1524,7 @@ function wire(){
   $("#sdBack").onclick=closeDetail;
   $("#sdClose").onclick=()=>{ closeDetail(); closeDrawer(); };
   $("#reportFab").onclick=openReport;
+  $("#closeReport").onclick=closeReport;
   $("#typeBack").onclick=()=>{ $("#stepConfirm").classList.add("hide"); $("#stepType").classList.remove("hide"); };
   $("#useLocBtn2").onclick=autoLocate;
   $("#tapMapBtn").onclick=tapMapForReport;
@@ -1548,6 +1561,14 @@ function wire(){
 
   $("#aboutBtn").onclick=()=>$("#aboutScrim").classList.add("show");
   $("#closeAbout").onclick=()=>$("#aboutScrim").classList.remove("show");
+  $("#closeAboutX").onclick=()=>$("#aboutScrim").classList.remove("show");
+  document.addEventListener("keydown", e=>{
+    if(e.key==="Escape"){
+      if($("#reportScrim").classList.contains("show")) closeReport();
+      $("#aboutScrim").classList.remove("show");
+      closeDetail(); closeDrawer();
+    }
+  });
   // ----- Geo selectors -----
   const stateSel=$("#stateSel"), citySel=$("#citySel");
   stateSel.innerHTML='<option value="">Nationwide</option>'+
