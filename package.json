@@ -1,0 +1,13 @@
+{
+  "name": "community-watch",
+  "version": "0.4.0",
+  "private": true,
+  "description": "Community Watch — community-awareness map and zero-dependency API",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

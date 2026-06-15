@@ -1,0 +1,17 @@
+{
+  "name": "Community Watch — Local Awareness Map",
+  "short_name": "Community Watch",
+  "description": "A community map for sharing what you see in public so neighbors can stay informed and safe.",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F3F4F2",
+  "theme_color": "#16202E",
+  "categories": ["social", "utilities", "navigation"],
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

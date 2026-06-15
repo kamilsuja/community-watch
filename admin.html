@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>Community Watch — Admin</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Hanken+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+<style>
+:root{--ink:#16202E;--paper:#F3F4F2;--surface:#fff;--line:#E4E5E1;--muted:#6B7280;--soft:#9AA0A8;
+  --signal:#E8743B;--calm:#1F7A6E;--danger:#C0392B;--shadow:0 1px 2px rgba(22,32,46,.06),0 8px 24px rgba(22,32,46,.08)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:"Hanken Grotesk",system-ui,sans-serif;
+  min-height:100dvh}
+button{font-family:inherit;cursor:pointer;border:none}
+header{background:var(--ink);color:#fff;padding:18px 20px;display:flex;align-items:center;gap:12px}
+header .dot{width:13px;height:13px;border-radius:50%;background:var(--signal)}
+header h1{font-family:"Bricolage Grotesque";font-weight:800;font-size:18px;margin:0;letter-spacing:-.02em}
+header .sp{flex:1}
+header .who{font-family:"Space Mono";font-size:11px;color:#9FB0C4}
+.wrap{max-width:760px;margin:0 auto;padding:18px 16px 60px}
+/* connect gate */
+.gate{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:22px;box-shadow:var(--shadow);
+  max-width:440px;margin:40px auto}
+.gate h2{font-family:"Bricolage Grotesque";font-weight:800;font-size:20px;margin:0 0 4px}
+.gate p{color:var(--muted);font-size:13.5px;margin:0 0 18px;line-height:1.45}
+label{display:block;font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:0 0 6px}
+input{width:100%;border:1.5px solid var(--line);border-radius:11px;padding:12px 14px;font-size:14.5px;font-family:inherit;
+  background:var(--paper);margin-bottom:14px}
+.btn{background:var(--ink);color:#fff;border-radius:12px;padding:13px 18px;font-weight:700;font-size:14.5px;width:100%}
+.btn.sm{width:auto;padding:8px 14px;font-size:12.5px;border-radius:9px}
+.err{color:var(--danger);font-size:13px;margin-top:10px;font-weight:600;min-height:18px}
+/* dashboard */
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;box-shadow:var(--shadow)}
+.stat .n{font-family:"Bricolage Grotesque";font-weight:800;font-size:24px;line-height:1}
+.stat .l{font-size:11.5px;color:var(--muted);margin-top:5px;font-weight:600}
+.stat.flag .n{color:var(--signal)}
+.bar{display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+.seg{display:flex;gap:7px}
+.seg button{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:9px 14px;font-weight:600;
+  font-size:13px;color:var(--muted)}
+.seg button.active{background:var(--ink);color:#fff;border-color:var(--ink)}
+.bar .sp{flex:1}
+.bar .filt{border:1.5px solid var(--line);border-radius:10px;padding:9px 12px;font-size:13px;font-family:inherit;background:var(--surface);width:120px;margin:0}
+.refresh{font-size:12px;color:var(--muted);font-family:"Space Mono"}
+.item{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:13px 15px;margin-bottom:10px;
+  box-shadow:var(--shadow);display:flex;gap:12px;align-items:flex-start}
+.item.hidden{border-color:#F0C9C0;background:#FDF6F4}
+.ico{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-size:18px;flex:none;background:#eee}
+.body{flex:1;min-width:0}
+.body .top{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.body .ttl{font-weight:700;font-size:14.5px}
+.body .meta{font-family:"Space Mono";font-size:10.5px;color:var(--soft)}
+.body .txt{font-size:14px;color:#2A3340;margin-top:4px;line-height:1.4;word-wrap:break-word}
+.flags{font-family:"Space Mono";font-size:11px;font-weight:700;padding:2px 8px;border-radius:8px;background:#EEE;color:var(--muted)}
+.flags.hot{background:#FBE3DC;color:var(--danger)}
+.acts{display:flex;flex-direction:column;gap:6px;flex:none}
+.acts button{border-radius:9px;padding:7px 11px;font-size:12px;font-weight:700}
+.rm{background:var(--danger);color:#fff}
+.rs{background:var(--calm);color:#fff}
+.empty{text-align:center;color:var(--muted);padding:40px 10px;font-size:14px}
+.hide{display:none}
+@media(max-width:520px){.stats{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<header>
+  <div class="dot"></div><h1>Community Watch — Admin</h1>
+  <div class="sp"></div>
+  <div class="who" id="who"></div>
+</header>
+
+<div class="wrap">
+  <!-- GATE -->
+  <div class="gate" id="gate">
+    <h2>Moderator sign-in</h2>
+    <p>Connect to your backend to review and moderate reports and messages.</p>
+    <label>Backend URL</label>
+    <input id="apiInput" placeholder="https://your-api.onrender.com" />
+    <label>Admin token</label>
+    <input id="tokenInput" type="password" placeholder="your ADMIN_TOKEN" />
+    <button class="btn" id="connectBtn">Connect</button>
+    <div class="err" id="gateErr"></div>
+  </div>
+
+  <!-- DASHBOARD -->
+  <div id="dash" class="hide">
+    <div class="stats" id="stats"></div>
+    <div class="bar">
+      <div class="seg" id="seg">
+        <button data-tab="flagged" class="active">Flagged</button>
+        <button data-tab="reports">Reports</button>
+        <button data-tab="messages">Messages</button>
+      </div>
+      <div class="sp"></div>
+      <input class="filt" id="filt" placeholder="State (e.g. ME)" />
+      <button class="btn sm" id="refreshBtn">Refresh</button>
+      <button class="btn sm" id="backupBtn">Backup</button>
+    </div>
+    <div class="refresh" id="refreshNote"></div>
+    <div id="list"></div>
+  </div>
+</div>
+
+<script>
+let API="", TOKEN="", tab="flagged", data={reports:[],messages:[]}, timer=null;
+const $=s=>document.querySelector(s);
+const TYPES={ice_check:["⛔","ICE checkpoint","#E23B3B"],ice_patrol:["🚙","ICE vehicle","#C0392B"],
+  ice_foot:["🚶","Agents on foot","#B5536B"],ice_raid:["🚨","Detainment / raid","#A2231D"],
+  traffic:["🚗","Traffic","#E8743B"],police:["👮","Police","#2E6FD6"],crash:["💥","Crash","#EE5253"],
+  hazard:["⚠️","Hazard","#F1C40F"],closure:["🚧","Road closure","#E67E22"],blocked:["🛑","Blocked lane","#D35400"],
+  weather:["⛈️","Bad weather","#5DADE2"],gas:["⛽","Gas prices","#27AE60"],roadside:["🆘","Roadside help","#16A085"],
+  other:["📍","Other","#5B6470"]};
+const FLAG_THRESHOLD=3;
+function timeAgo(ts){const s=Math.floor((Date.now()-ts)/1000);if(s<60)return"just now";
+  const m=Math.floor(s/60);if(m<60)return m+"m ago";const h=Math.floor(m/60);if(h<24)return h+"h ago";
+  return Math.floor(h/24)+"d ago";}
+function esc(s){return String(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
+
+async function adminGet(p){const r=await fetch(API+p,{headers:{"x-admin-token":TOKEN}});if(!r.ok)throw new Error(r.status);return r.json();}
+async function adminPost(p,b){const r=await fetch(API+p,{method:"POST",
+  headers:{"Content-Type":"application/json","x-admin-token":TOKEN},body:JSON.stringify(b)});if(!r.ok)throw new Error(r.status);return r.json();}
+
+async function connect(){
+  API=$("#apiInput").value.trim().replace(/\/$/,""); TOKEN=$("#tokenInput").value.trim();
+  $("#gateErr").textContent="";
+  if(!API||!TOKEN){$("#gateErr").textContent="Enter both the backend URL and token.";return;}
+  try{
+    await adminGet("/api/admin/stats");      // auth check
+    $("#gate").classList.add("hide"); $("#dash").classList.remove("hide");
+    $("#who").textContent=API.replace(/^https?:\/\//,"");
+    load(); timer=setInterval(load,20000);
+  }catch(e){
+    $("#gateErr").textContent = e.message==="401" ? "Wrong token." : "Couldn't reach the backend. Check the URL (and that it's deployed).";
+  }
+}
+async function load(){
+  try{
+    const [s,all]=await Promise.all([adminGet("/api/admin/stats"),adminGet("/api/admin/all")]);
+    data=all; renderStats(s); render();
+    $("#refreshNote").textContent="Updated "+new Date().toLocaleTimeString();
+  }catch(e){ $("#refreshNote").textContent="Connection lost — retrying…"; }
+}
+function renderStats(s){
+  $("#stats").innerHTML=`
+    <div class="stat"><div class="n">${s.reports}</div><div class="l">Reports</div></div>
+    <div class="stat"><div class="n">${s.messages}</div><div class="l">Messages</div></div>
+    <div class="stat flag"><div class="n">${s.hiddenReports+s.hiddenMessages}</div><div class="l">Auto-hidden</div></div>
+    <div class="stat"><div class="n">${s.reports24h}</div><div class="l">Reports 24h</div></div>`;
+}
+function render(){
+  const filt=$("#filt").value.trim().toUpperCase();
+  let items=[];
+  if(tab==="flagged"){
+    items=[...data.reports.map(x=>({...x,_k:"report"})),...data.messages.map(x=>({...x,_k:"message"}))]
+      .filter(x=>(x.flags||0)>0).sort((a,b)=>(b.flags||0)-(a.flags||0));
+  } else if(tab==="reports"){
+    items=data.reports.map(x=>({...x,_k:"report"}));
+  } else {
+    items=data.messages.map(x=>({...x,_k:"message"}));
+  }
+  if(filt) items=items.filter(x=>(x.state||"").toUpperCase()===filt);
+  const list=$("#list");
+  if(!items.length){ list.innerHTML=`<div class="empty">Nothing here right now.</div>`; return; }
+  list.innerHTML=items.map(x=>{
+    const hidden=(x.flags||0)>=FLAG_THRESHOLD;
+    const area=[x.city,x.state].filter(Boolean).join(", ")||"—";
+    let ico,ttl,txt;
+    if(x._k==="report"){ const t=TYPES[x.type]||TYPES.other; ico=`<span class="ico" style="background:${t[2]}">${t[0]}</span>`;
+      ttl=t[1]; txt=esc(x.note||""); }
+    else { ico=`<span class="ico" style="background:#1F7A6E">💬</span>`; ttl=esc(x.name||"Anonymous"); txt=esc(x.body||""); }
+    const fl=(x.flags||0); const flcls=fl>=FLAG_THRESHOLD?"flags hot":"flags";
+    return `<div class="item ${hidden?"hidden":""}">
+      ${ico}
+      <div class="body">
+        <div class="top"><span class="ttl">${ttl}</span>
+          ${fl?`<span class="${flcls}">⚑ ${fl}${hidden?" · hidden":""}</span>`:""}
+          <span class="meta">${area} · ${timeAgo(x.ts)}</span></div>
+        ${txt?`<div class="txt">${txt}</div>`:""}
+      </div>
+      <div class="acts">
+        <button class="rm" onclick="removeItem('${x._k}','${x.id}')">Remove</button>
+        ${fl?`<button class="rs" onclick="restoreItem('${x._k}','${x.id}')">Restore</button>`:""}
+      </div>
+    </div>`;
+  }).join("");
+}
+async function removeItem(kind,id){
+  if(!confirm("Permanently remove this "+kind+"?"))return;
+  try{ await adminPost("/api/admin/remove",{kind,id}); load(); }catch(e){ alert("Failed — check connection."); }
+}
+async function restoreItem(kind,id){
+  try{ await adminPost("/api/admin/restore",{kind,id}); load(); }catch(e){ alert("Failed — check connection."); }
+}
+
+$("#connectBtn").onclick=connect;
+$("#tokenInput").addEventListener("keydown",e=>{ if(e.key==="Enter") connect(); });
+document.querySelectorAll("#seg button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll("#seg button").forEach(x=>x.classList.remove("active"));
+  b.classList.add("active"); tab=b.dataset.tab; render();
+});
+$("#filt").addEventListener("input",render);
+$("#refreshBtn").onclick=load;
+async function backup(){
+  const b=$("#backupBtn"); const orig=b.textContent; b.textContent="Saving…"; b.disabled=true;
+  try{
+    const r=await fetch(API+"/api/admin/export",{headers:{"x-admin-token":TOKEN}});
+    if(!r.ok) throw new Error(r.status);
+    const blob=await r.blob();
+    let fname="community-watch-backup.json";
+    const cd=r.headers.get("Content-Disposition")||""; const mm=cd.match(/filename="([^"]+)"/); if(mm) fname=mm[1];
+    const u=URL.createObjectURL(blob); const a=document.createElement("a");
+    a.href=u; a.download=fname; document.body.appendChild(a); a.click();
+    a.remove(); URL.revokeObjectURL(u);
+  }catch(e){ alert(e.message==="401"?"Wrong token.":"Backup failed — check the connection."); }
+  finally{ b.textContent=orig; b.disabled=false; }
+}
+$("#backupBtn").onclick=backup;
+</script>
+</body>
+</html>

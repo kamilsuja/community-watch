@@ -1,0 +1,1861 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<title>Community Watch — Local Awareness Map</title>
+<meta name="theme-color" content="#16202E" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<link rel="manifest" href="manifest.json" />
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Hanken+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+
+<style>
+:root{
+  --ink:#16202E;
+  --paper:#F3F4F2;
+  --surface:#FFFFFF;
+  --line:#E4E5E1;
+  --muted:#6B7280;
+  --muted-soft:#9AA0A8;
+  --signal:#E8743B;       /* active alert — the one bold color */
+  --signal-soft:#FBEDE4;
+  --calm:#1F7A6E;         /* community / safe / links */
+  --calm-soft:#E5F0EE;
+  /* report type colors */
+  --t-check:#E8743B;
+  --t-patrol:#C9852B;
+  --t-foot:#B5536B;
+  --t-action:#A23B3B;
+  --t-other:#5B6470;
+  --shadow:0 1px 2px rgba(22,32,46,.06), 0 8px 24px rgba(22,32,46,.08);
+  --radius:16px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--paper);color:var(--ink);
+  font-family:"Hanken Grotesk",system-ui,sans-serif;overscroll-behavior:none}
+body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
+:focus-visible{outline:2.5px solid var(--calm);outline-offset:2px;border-radius:6px}
+
+/* ---------- Header ---------- */
+header{
+  padding:calc(env(safe-area-inset-top) + 12px) 16px 12px;
+  background:var(--ink);color:#fff;flex:none;z-index:1000;position:relative;
+}
+.brand{display:flex;align-items:center;gap:10px}
+.beacon{width:14px;height:14px;border-radius:50%;background:var(--signal);position:relative;flex:none}
+.beacon::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:2px solid var(--signal);
+  animation:ring 2.4s ease-out infinite}
+@keyframes ring{0%{transform:scale(.6);opacity:.9}100%{transform:scale(1.9);opacity:0}}
+h1{font-family:"Bricolage Grotesque",sans-serif;font-weight:800;font-size:19px;margin:0;letter-spacing:-.02em}
+.statusline{margin-top:4px;font-family:"Space Mono",monospace;font-size:11.5px;color:#9FB0C4;
+  display:flex;align-items:center;gap:6px;letter-spacing:-.01em}
+.hdr-row{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.hdr-row,.hdr-left{position:relative;z-index:2}
+.icon-btn{width:40px;height:40px;border-radius:11px;background:rgba(255,255,255,.16);
+  display:grid;place-items:center;color:#fff;font-size:17px;transition:background .15s;position:relative;z-index:2}
+.icon-btn:active{background:rgba(255,255,255,.32)}
+
+/* ---------- Views ---------- */
+.stage{position:relative;flex:1;min-height:0}
+.view{position:absolute;inset:0;display:none}
+.view.active{display:block}
+#map{position:absolute;inset:0;background:#dfe2dd}
+
+/* ---------- Geo selector bar + recency chips ---------- */
+.geobar{position:absolute;top:12px;left:12px;right:12px;z-index:420;display:flex;flex-direction:column;
+  gap:8px;pointer-events:none}
+.geo-row{display:flex;gap:8px;pointer-events:auto}
+.geo-sel{flex:1;min-width:0;background:var(--surface);box-shadow:var(--shadow);border:1px solid var(--line);
+  border-radius:12px;padding:11px 30px 11px 12px;font-family:inherit;font-size:13.5px;font-weight:600;
+  color:var(--ink);appearance:none;-webkit-appearance:none;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236B7280' stroke-width='3'><path d='M6 9l6 6 6-6'/></svg>");
+  background-repeat:no-repeat;background-position:right 11px center}
+.geo-sel:disabled{color:var(--muted-soft);opacity:.7}
+.geo-near{flex:none;background:var(--ink);color:#fff;box-shadow:var(--shadow);border-radius:12px;
+  width:46px;display:grid;place-items:center}
+.geo-near svg{width:19px;height:19px}
+.chips{display:flex;gap:7px;flex-wrap:wrap;pointer-events:none}
+.chip{pointer-events:auto;background:var(--surface);box-shadow:var(--shadow);border:1px solid var(--line);
+  padding:7px 13px;border-radius:999px;font-size:12.5px;font-weight:600;color:var(--muted);transition:.15s}
+.chip[aria-pressed="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.latest-strip{pointer-events:auto;background:var(--ink);color:#fff;border-radius:11px;padding:9px 13px;
+  box-shadow:var(--shadow);display:none;align-items:center;gap:9px;font-size:12.5px}
+.latest-strip.show{display:flex}
+.latest-strip .ls-dot{width:9px;height:9px;border-radius:50%;flex:none}
+.latest-strip b{font-weight:700}
+.latest-strip .ls-time{font-family:"Space Mono";font-size:10.5px;color:#9FB0C4;margin-left:auto;flex:none}
+
+/* ---------- Markers ---------- */
+.mk{width:26px;height:26px;border-radius:50% 50% 50% 2px;transform:rotate(45deg);
+  border:2.5px solid #fff;box-shadow:0 3px 8px rgba(22,32,46,.35);position:relative}
+.mk span{position:absolute;inset:0;transform:rotate(-45deg);display:grid;place-items:center;
+  color:#fff;font-size:12px;font-weight:700}
+.mk.fresh{animation:pop .4s ease}
+.mk.live::before{content:"";position:absolute;inset:-7px;border-radius:50%;
+  border:2px solid currentColor;animation:ring 2s ease-out infinite}
+@keyframes pop{0%{transform:rotate(45deg) scale(0)}70%{transform:rotate(45deg) scale(1.15)}100%{transform:rotate(45deg) scale(1)}}
+.leaflet-popup-content-wrapper{border-radius:14px;box-shadow:var(--shadow)}
+.leaflet-popup-content{margin:14px 16px;font-family:"Hanken Grotesk",sans-serif}
+.pop-type{font-family:"Bricolage Grotesque",sans-serif;font-weight:700;font-size:15px;display:flex;
+  align-items:center;gap:7px}
+.pop-dot{width:9px;height:9px;border-radius:50%;flex:none}
+.pop-note{margin:7px 0 0;font-size:13.5px;color:#36404D;line-height:1.45}
+.pop-meta{margin-top:9px;font-family:"Space Mono",monospace;font-size:11px;color:var(--muted-soft);
+  display:flex;justify-content:space-between;align-items:center;gap:10px}
+.pop-flag{font-family:"Hanken Grotesk";font-size:11px;color:var(--muted);font-weight:600;text-decoration:underline}
+.pop-sample{font-family:"Space Mono",monospace;font-size:9px;background:#EFEFEC;color:#6B7280;
+  padding:2px 6px;border-radius:6px;margin-left:5px;vertical-align:middle;letter-spacing:.04em}
+
+/* ---------- Floating report button ---------- */
+.fab{position:absolute;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:500;
+  background:var(--signal);color:#fff;border-radius:16px;padding:15px 20px;font-weight:700;font-size:15px;
+  box-shadow:0 6px 20px rgba(232,116,59,.4);display:flex;align-items:center;gap:9px;transition:transform .12s}
+.fab:active{transform:scale(.95)}
+.fab svg{width:18px;height:18px}
+
+/* ---------- Placement banner ---------- */
+.place-banner{position:absolute;top:12px;left:12px;right:12px;z-index:600;background:var(--ink);color:#fff;
+  border-radius:14px;padding:13px 15px;box-shadow:var(--shadow);display:none;animation:slidedown .25s ease}
+.place-banner.show{display:block}
+.place-banner p{margin:0 0 10px;font-size:13.5px;line-height:1.4}
+.place-banner b{color:#FFD2BA}
+.pb-row{display:flex;gap:8px}
+.pb-btn{flex:1;border-radius:10px;padding:11px;font-weight:600;font-size:13.5px;text-align:center}
+.pb-loc{background:var(--signal);color:#fff}
+.pb-cancel{background:rgba(255,255,255,.12);color:#fff}
+@keyframes slidedown{from{transform:translateY(-12px);opacity:0}to{transform:translateY(0);opacity:1}}
+
+/* ---------- Board ---------- */
+#board{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--paper)}
+.board-filter{flex:none;display:flex;gap:6px;padding:12px 14px 2px}
+.bf-btn{flex:1;background:var(--surface);border:1px solid var(--line);border-radius:11px;padding:9px;
+  font-size:13px;font-weight:600;color:var(--muted);transition:.15s;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bf-btn.active{background:var(--ink);color:#fff;border-color:var(--ink)}
+.board-scroll{flex:1;overflow-y:auto;padding:12px 14px 14px;-webkit-overflow-scrolling:touch}
+.msg{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px 15px;
+  margin-bottom:10px;box-shadow:var(--shadow)}
+.msg-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:5px}
+.msg-who{font-weight:700;font-size:13.5px;color:var(--ink)}
+.msg-who.anon{color:var(--muted-soft);font-weight:600}
+.msg-time{font-family:"Space Mono",monospace;font-size:10.5px;color:var(--muted-soft);flex:none}
+.msg-body{font-size:14.5px;line-height:1.5;color:#2A3340;white-space:pre-wrap;word-wrap:break-word}
+.msg-foot{margin-top:9px}
+.msg-flag{font-size:11px;color:var(--muted);font-weight:600}
+.composer{flex:none;border-top:1px solid var(--line);background:var(--surface);
+  padding:12px 12px calc(12px + env(safe-area-inset-bottom));box-shadow:0 -4px 16px rgba(22,32,46,.05)}
+.comp-name{width:120px;border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:13px;
+  margin-bottom:8px;font-family:inherit;background:var(--paper)}
+.comp-row{display:flex;gap:8px;align-items:flex-end}
+.comp-text{flex:1;border:1px solid var(--line);border-radius:12px;padding:11px 13px;font-size:14.5px;
+  font-family:inherit;resize:none;max-height:120px;background:var(--paper);line-height:1.4}
+.comp-send{flex:none;background:var(--calm);color:#fff;border-radius:12px;width:46px;height:46px;
+  display:grid;place-items:center;transition:.12s}
+.comp-send:active{transform:scale(.92)}
+.comp-send:disabled{background:var(--muted-soft);opacity:.6}
+.comp-send svg{width:20px;height:20px}
+
+/* ---------- Empty states ---------- */
+.empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  text-align:center;padding:40px;color:var(--muted);pointer-events:none;z-index:300}
+.empty.board-empty{position:static;flex:1;pointer-events:auto}
+.empty svg{width:46px;height:46px;color:var(--muted-soft);margin-bottom:14px}
+.empty h3{font-family:"Bricolage Grotesque";font-weight:700;font-size:17px;color:var(--ink);margin:0 0 6px}
+.empty p{margin:0;font-size:14px;line-height:1.5;max-width:280px}
+
+/* ---------- Bottom nav ---------- */
+nav{flex:none;display:flex;background:var(--surface);border-top:1px solid var(--line);
+  padding-bottom:env(safe-area-inset-bottom);z-index:20}
+.nav-btn{flex:1;padding:11px 0 9px;display:flex;flex-direction:column;align-items:center;gap:3px;
+  color:var(--muted-soft);font-size:11px;font-weight:600;transition:color .15s}
+.nav-btn svg{width:22px;height:22px}
+.nav-btn.active{color:var(--ink)}
+.nav-badge{position:absolute;top:6px;margin-left:18px;background:var(--signal);color:#fff;
+  font-family:"Space Mono";font-size:9px;font-weight:700;min-width:16px;height:16px;border-radius:8px;
+  display:grid;place-items:center;padding:0 4px}
+
+/* ---------- Sheets / modals ---------- */
+.scrim{position:fixed;inset:0;background:rgba(22,32,46,.45);z-index:900;display:none;
+  align-items:flex-end;animation:fade .2s ease}
+.scrim.show{display:flex}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+.sheet{background:var(--surface);width:100%;max-height:90dvh;overflow-y:auto;border-radius:24px 24px 0 0;
+  padding:8px 18px calc(20px + env(safe-area-inset-bottom));animation:up .28s cubic-bezier(.2,.8,.2,1)}
+@keyframes up{from{transform:translateY(100%)}to{transform:translateY(0)}}
+.grip{width:38px;height:4px;background:var(--line);border-radius:2px;margin:8px auto 14px}
+.sheet h2{font-family:"Bricolage Grotesque";font-weight:800;font-size:21px;margin:0 0 4px;letter-spacing:-.02em}
+.sheet .sub{margin:0 0 18px;font-size:13.5px;color:var(--muted);line-height:1.45}
+.type-section{margin-bottom:16px}
+.type-section h4{font-family:"Bricolage Grotesque";font-weight:700;font-size:11.5px;text-transform:uppercase;
+  letter-spacing:.05em;color:var(--muted);margin:0 0 11px}
+.type-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:20px 8px;margin-top:4px}
+.type-opt{display:flex;flex-direction:column;align-items:center;gap:9px;border:none;background:none;padding:0}
+.type-ico{width:70px;height:70px;border-radius:50%;display:grid;place-items:center;font-size:32px;
+  background:#F1F2EF;border:1px solid #E7E8E4;transition:transform .12s,box-shadow .15s}
+.type-opt[aria-pressed="true"] .type-ico{transform:scale(1.06);
+  box-shadow:0 0 0 3px var(--ink);background:#fff}
+.type-lbl{font-size:13px;font-weight:600;color:var(--ink);text-align:center;line-height:1.15}
+.field-label{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;
+  margin:0 0 7px}
+.note-box{width:100%;border:1.5px solid var(--line);border-radius:13px;padding:12px 14px;font-size:14.5px;
+  font-family:inherit;resize:none;background:var(--paper);line-height:1.4;margin-bottom:8px}
+.charcount{font-family:"Space Mono";font-size:11px;color:var(--muted-soft);text-align:right;margin:0 0 16px}
+.hide{display:none}
+.back-link{background:none;border:none;color:var(--muted);font-weight:600;font-size:13px;padding:2px 0 12px}
+.loc-status{font-size:13.5px;font-weight:600;color:#13564E;background:var(--calm-soft);border-radius:11px;
+  padding:11px 13px;margin-bottom:10px}
+.loc-status.warn{color:#8A4318;background:var(--signal-soft)}
+.loc-actions{display:flex;gap:8px;margin-bottom:16px}
+.loc-btn{flex:1;border:1.5px solid var(--line);border-radius:11px;padding:11px;font-weight:600;font-size:13px;
+  background:var(--surface);color:var(--ink)}
+.pop-checkin{display:flex;gap:7px;margin-top:11px}
+.ci{flex:1;border-radius:9px;padding:8px 6px;font-weight:700;font-size:12px;border:1.5px solid var(--line);
+  background:#fff;font-family:"Hanken Grotesk"}
+.ci-yes{color:#1F7A6E;border-color:#1F7A6E}
+.ci-no{color:#C0392B;border-color:#E3B7B0}
+.submit-btn{width:100%;background:var(--signal);color:#fff;border-radius:14px;padding:16px;font-weight:700;
+  font-size:15.5px;transition:.12s}
+.submit-btn:active{transform:scale(.98)}
+.submit-btn:disabled{background:var(--muted-soft);opacity:.6}
+.privacy-note{display:flex;gap:8px;align-items:flex-start;margin-top:12px;font-size:11.5px;color:var(--muted);
+  line-height:1.4}
+.privacy-note svg{width:15px;height:15px;flex:none;margin-top:1px;color:var(--calm)}
+
+/* About / KYR content */
+.about-section{margin-bottom:20px}
+.about-section h3{font-family:"Bricolage Grotesque";font-weight:700;font-size:15px;margin:0 0 8px}
+.about-section p,.about-section li{font-size:13.5px;line-height:1.55;color:#36404D}
+.about-section ul{margin:0;padding-left:18px}
+.about-section li{margin-bottom:6px}
+.about-section a{color:var(--calm);font-weight:600}
+.kyr-card{background:var(--calm-soft);border-radius:14px;padding:15px 16px;margin-bottom:16px}
+.kyr-card h3{color:#13564E}
+.rules-card{background:var(--signal-soft);border-radius:14px;padding:15px 16px}
+.rules-card h3{color:#8A4318}
+.toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;
+  padding:12px 20px;border-radius:12px;font-size:13.5px;font-weight:600;z-index:1300;box-shadow:var(--shadow);
+  opacity:0;pointer-events:none;transition:opacity .25s,transform .25s}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(-6px)}
+
+/* ---------- Left drawer menu ---------- */
+.hdr-left{display:flex;align-items:center;gap:12px}
+.icon-btn svg{width:20px;height:20px}
+.icon-btn.dark{background:#EFEFEC;color:var(--ink)}
+.drawer-scrim{position:fixed;inset:0;background:rgba(22,32,46,.45);z-index:1100;display:none;animation:fade .2s ease}
+.drawer-scrim.show{display:block}
+.drawer{position:absolute;top:0;left:0;bottom:0;width:86%;max-width:380px;background:var(--surface);
+  display:flex;flex-direction:column;transform:translateX(-100%);
+  transition:transform .28s cubic-bezier(.2,.8,.2,1);box-shadow:2px 0 24px rgba(22,32,46,.22)}
+.drawer-scrim.show .drawer{transform:translateX(0)}
+.drawer-head{display:flex;align-items:center;justify-content:space-between;
+  padding:calc(env(safe-area-inset-top) + 14px) 18px 14px;border-bottom:1px solid var(--line)}
+.drawer-title{font-family:"Bricolage Grotesque";font-weight:800;font-size:20px;letter-spacing:-.02em}
+.drawer-body{flex:1;overflow-y:auto;padding:0 0 8px;-webkit-overflow-scrolling:touch}
+.menu-group-label{font-size:12px;font-weight:600;color:var(--muted);background:var(--paper);padding:13px 18px 9px}
+.menu-item{display:flex;align-items:center;gap:14px;padding:13px 18px;width:100%;text-align:left;
+  border-bottom:1px solid var(--line);background:none}
+.menu-item:active{background:var(--paper)}
+.menu-ico{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-size:20px;flex:none;color:#fff}
+.menu-label{flex:1;font-size:16px;font-weight:600;color:var(--ink)}
+.menu-chev{color:var(--muted-soft);font-size:22px;line-height:1}
+.drawer-ver{text-align:center;padding:14px;font-family:"Space Mono",monospace;font-size:11px;
+  color:var(--muted-soft);border-top:1px solid var(--line)}
+/* settings detail */
+.settings-detail{position:fixed;inset:0;background:var(--paper);z-index:1200;display:flex;flex-direction:column;
+  transform:translateX(100%);transition:transform .28s cubic-bezier(.2,.8,.2,1);visibility:hidden}
+.settings-detail.show{transform:translateX(0);visibility:visible}
+.sd-head{display:flex;align-items:center;gap:10px;background:var(--surface);border-bottom:1px solid var(--line);
+  padding:calc(env(safe-area-inset-top) + 14px) 16px 14px}
+.sd-title{flex:1;font-family:"Bricolage Grotesque";font-weight:800;font-size:18px;text-align:center}
+.sd-body{flex:1;overflow-y:auto;padding:16px 18px calc(24px + env(safe-area-inset-bottom))}
+.set-block{background:var(--surface);border:1px solid var(--line);border-radius:14px;margin-bottom:14px;overflow:hidden}
+.set-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.set-row:last-child{border-bottom:none}
+.set-name{font-size:15px;font-weight:600;color:var(--ink);display:block}
+.set-desc{font-size:12.5px;color:var(--muted);margin-top:3px;line-height:1.35;display:block}
+.set-text{font-size:14px;line-height:1.55;color:#36404D}
+.set-text h5{font-family:"Bricolage Grotesque";font-weight:700;font-size:14px;margin:14px 0 6px;color:var(--ink)}
+.set-text h5:first-child{margin-top:0}
+.set-text p{margin:0 0 10px}
+.set-text a{color:var(--calm);font-weight:600}
+.switch{position:relative;width:46px;height:28px;flex:none}
+.switch input{opacity:0;width:0;height:0}
+.switch .track{position:absolute;inset:0;background:#cfd4cd;border-radius:999px;transition:.2s}
+.switch .track::before{content:"";position:absolute;width:22px;height:22px;border-radius:50%;background:#fff;
+  top:3px;left:3px;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.switch input:checked + .track{background:var(--calm)}
+.switch input:checked + .track::before{transform:translateX(18px)}
+.seg{display:flex;gap:8px;margin-bottom:14px}
+.seg.seg-wrap{flex-wrap:wrap}
+.seg.seg-wrap button{flex:1 1 30%;min-width:92px}
+[dir="rtl"] .ob-list li{padding:9px 28px 9px 0}
+[dir="rtl"] .ob-list li::before{left:auto;right:6px}
+.seg button{flex:1;background:var(--surface);border:1px solid var(--line);border-radius:11px;padding:11px;
+  font-weight:600;font-size:13.5px;color:var(--muted)}
+.seg button.active{background:var(--ink);color:#fff;border-color:var(--ink)}
+.stub{text-align:center;color:var(--muted);padding:34px 10px}
+.stub-ico{font-size:42px;margin-bottom:12px}
+.stub p{font-size:14px;line-height:1.5;max-width:290px;margin:0 auto}
+body.big-markers .mk{width:34px;height:34px}
+body.big-markers .mk span{font-size:16px}
+.trends-wrap{position:absolute;inset:0;overflow-y:auto;background:var(--paper);
+  padding:14px 16px calc(20px + env(safe-area-inset-bottom));-webkit-overflow-scrolling:touch}
+.tr-chips{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:14px}
+.tr-summary{display:flex;gap:10px;margin-bottom:18px}
+.tr-card{flex:1;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:13px;box-shadow:var(--shadow)}
+.tr-card .n{font-family:"Bricolage Grotesque";font-weight:800;font-size:23px;line-height:1}
+.tr-card .l{font-size:11px;color:var(--muted);margin-top:5px;font-weight:600}
+.tr-section{margin-bottom:22px}
+.tr-h{display:flex;justify-content:space-between;align-items:center;margin:0 0 12px}
+.tr-h h3{font-family:"Bricolage Grotesque";font-weight:700;font-size:15px;margin:0}
+.tr-share{font-size:12px;font-weight:700;color:var(--calm);background:none;border:none}
+.bar-row{display:flex;align-items:center;gap:9px;margin-bottom:9px}
+.bar-rank{font-family:"Space Mono";font-size:11px;color:var(--muted-soft);width:15px;flex:none;text-align:right}
+.bar-label{font-size:13px;font-weight:600;width:104px;flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar-track{flex:1;height:18px;background:#E9EBE6;border-radius:6px;overflow:hidden}
+.bar-fill{height:100%;border-radius:6px;min-width:6px;transition:width .4s ease}
+.bar-val{font-family:"Space Mono";font-size:12px;font-weight:700;width:32px;flex:none;text-align:right}
+.tr-note{font-size:12px;color:var(--muted);line-height:1.45;margin-top:6px}
+.mk.unconf{border-style:dashed}
+.pop-conf{font-size:11.5px;font-weight:700;margin-top:8px;padding:5px 8px;border-radius:7px}
+.pop-conf.ok{color:#13564E;background:var(--calm-soft)}
+.pop-conf.warn{color:#8A4318;background:var(--signal-soft)}
+.onboard{position:fixed;inset:0;z-index:1500;background:rgba(22,32,46,.55);display:flex;align-items:flex-end;
+  justify-content:center;animation:fade .2s ease}
+.onboard-card{background:var(--surface);width:100%;max-width:480px;max-height:92dvh;overflow-y:auto;
+  border-radius:24px 24px 0 0;padding:26px 22px calc(24px + env(safe-area-inset-bottom));animation:up .3s cubic-bezier(.2,.8,.2,1)}
+.ob-beacon{width:18px;height:18px;border-radius:50%;background:var(--signal);margin-bottom:14px}
+.onboard-card h2{font-family:"Bricolage Grotesque";font-weight:800;font-size:24px;margin:0 0 6px;letter-spacing:-.02em}
+.ob-sub{color:var(--muted);font-size:14.5px;line-height:1.5;margin:0 0 18px}
+.ob-list{list-style:none;padding:0;margin:0 0 18px}
+.ob-list li{font-size:14.5px;line-height:1.5;padding:9px 0 9px 28px;position:relative;border-bottom:1px solid var(--line)}
+.ob-list li::before{content:"›";position:absolute;left:6px;color:var(--signal);font-weight:800}
+.ob-rules{background:var(--signal-soft);border-radius:13px;padding:14px;font-size:13px;line-height:1.5;color:#7A3D14;margin-bottom:18px}
+.ob-rights{display:block;width:100%;text-align:center;background:none;border:none;color:var(--calm);font-weight:700;font-size:14px;margin-top:12px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<div class="onboard" id="onboard" style="display:none" role="dialog" aria-modal="true" aria-label="Welcome to Community Watch">
+  <div class="onboard-card">
+    <div class="ob-beacon"></div>
+    <h2>Community Watch</h2>
+    <p class="ob-sub" data-i18n="ob_sub">A community map for sharing what you see in public — so neighbors can stay informed and look out for each other.</p>
+    <ul class="ob-list">
+      <li data-i18n-html="ob_li1"><b>See activity</b> near you on the live map, and patterns over time under Trends.</li>
+      <li data-i18n-html="ob_li2"><b>Report</b> what you witness in public — tap <b>+ Report</b>, pick what you see, confirm the spot.</li>
+      <li data-i18n-html="ob_li3"><b>Confirm or correct</b> others with “Still here / Not here” so the map stays accurate.</li>
+    </ul>
+    <div class="ob-rules" data-i18n-html="ob_rules">
+      <b>Please report responsibly.</b> Share only what's happening in public. Never post anyone's name, face, license plate, or home address. No threats and never interfere with law enforcement. Reports are unverified and expire after 24h — use your own judgment.
+    </div>
+    <button class="submit-btn" id="obStart" onclick="closeOnboard()" data-i18n="ob_start">Get started</button>
+    <button class="ob-rights" id="obRights" onclick="closeOnboard(); openDetail('about');" data-i18n="ob_rights">Know your rights →</button>
+  </div>
+</div>
+
+<header>
+  <div class="hdr-row">
+    <div class="hdr-left">
+      <button class="icon-btn" id="menuBtn" onclick="openDrawer()" aria-label="Open menu">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16" stroke-linecap="round"/></svg>
+      </button>
+      <div onclick="openDrawer()" style="cursor:pointer">
+        <div class="brand">
+          <div class="beacon" aria-hidden="true"></div>
+          <h1>Community Watch</h1>
+        </div>
+        <div class="statusline" id="statusline" data-i18n="status_loading">Loading reports…</div>
+      </div>
+    </div>
+    <button class="icon-btn" id="aboutBtn" aria-label="About and safety info">i</button>
+  </div>
+</header>
+
+<div class="stage">
+  <!-- MAP VIEW -->
+  <section class="view active" id="mapView">
+    <div id="map"></div>
+    <div class="geobar">
+      <div class="geo-row">
+        <select class="geo-sel" id="stateSel" aria-label="Select state"></select>
+        <select class="geo-sel" id="citySel" aria-label="Select city" disabled></select>
+        <button class="geo-near" id="nearMeBtn" aria-label="Use my location">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <div class="chips" role="group" aria-label="Filter by recency">
+        <button class="chip" data-window="1" aria-pressed="false" data-i18n="chip_1h">Last hour</button>
+        <button class="chip" data-window="6" aria-pressed="true" data-i18n="chip_6h">Last 6 hrs</button>
+        <button class="chip" data-window="24" aria-pressed="false" data-i18n="chip_24h">Last 24 hrs</button>
+      </div>
+      <div class="latest-strip" id="latestStrip"></div>
+    </div>
+    <div class="empty" id="mapEmpty" style="display:none">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 21s-7-5.5-7-11a7 7 0 0 1 14 0c0 5.5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+      <h3 data-i18n="empty_title">No recent reports</h3>
+      <p data-i18n-html="empty_body">Nothing reported in this window. Tap <b>Report</b> if you see immigration enforcement activity in public.</p>
+    </div>
+    <div class="place-banner" id="placeBanner">
+      <p data-i18n-html="place_tap">📍 <b>Tap the map</b> where you saw activity — or use your current location.</p>
+      <div class="pb-row">
+        <button class="pb-btn pb-loc" id="useLocBtn" data-i18n="btn_useloc">Use my location</button>
+        <button class="pb-btn pb-cancel" id="cancelPlaceBtn" data-i18n="btn_cancel">Cancel</button>
+      </div>
+    </div>
+    <button class="fab" id="reportFab">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14" stroke-linecap="round"/></svg>
+      <span data-i18n="btn_report">Report</span>
+    </button>
+  </section>
+
+  <!-- BOARD VIEW -->
+  <section class="view" id="boardView">
+    <div id="board">
+      <div class="board-filter" id="boardFilter">
+        <button class="bf-btn active" data-scope="all" data-i18n="bf_all">Everywhere</button>
+        <button class="bf-btn" data-scope="area" id="bfArea">This area</button>
+      </div>
+      <div class="board-scroll" id="boardScroll"></div>
+      <div class="composer">
+        <input class="comp-name" id="compName" placeholder="Name (optional)" data-i18n-ph="ph_name" maxlength="20" />
+        <div class="comp-row">
+          <textarea class="comp-text" id="compText" rows="1" placeholder="Share an update with the community…" data-i18n-ph="ph_msg" maxlength="500"></textarea>
+          <button class="comp-send" id="compSend" disabled aria-label="Post message">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z" stroke-linejoin="round" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TRENDS VIEW -->
+  <section class="view" id="trendsView">
+    <div class="trends-wrap" id="trendsWrap">
+      <div class="tr-chips" role="group" aria-label="Time window">
+        <button class="chip" data-twin="24h" aria-pressed="true" data-i18n="tw_24h">24 hrs</button>
+        <button class="chip" data-twin="7d" aria-pressed="false" data-i18n="tw_7d">7 days</button>
+        <button class="chip" data-twin="30d" aria-pressed="false" data-i18n="tw_30d">30 days</button>
+        <button class="chip" data-twin="all" aria-pressed="false" data-i18n="tw_all">All time</button>
+      </div>
+      <div id="trendsBody"></div>
+    </div>
+  </section>
+</div>
+
+<nav>
+  <button class="nav-btn active" id="navMap" style="position:relative">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>
+    <span data-i18n="nav_map">Map</span>
+    <span class="nav-badge" id="mapBadge" style="display:none">0</span>
+  </button>
+  <button class="nav-btn" id="navBoard" style="position:relative">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4L3 21l1.1-3.9A8.4 8.4 0 1 1 21 11.5z"/></svg>
+    <span data-i18n="nav_board">Board</span>
+    <span class="nav-badge" id="boardBadge" style="display:none">0</span>
+  </button>
+  <button class="nav-btn" id="navTrends" style="position:relative">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" stroke-linecap="round"/></svg>
+    <span data-i18n="nav_trends">Trends</span>
+  </button>
+</nav>
+
+<!-- REPORT SHEET -->
+<div class="scrim" id="reportScrim">
+  <div class="sheet" role="dialog" aria-label="New report">
+    <div class="grip"></div>
+    <div id="stepType">
+      <h2 data-i18n="rpt_q">What do you see?</h2>
+      <p class="sub" data-i18n="rpt_sub">Report public activity only. Don't include names, faces, plates, or home addresses of any person.</p>
+      <div id="typeGrid"></div>
+    </div>
+    <div id="stepConfirm" class="hide">
+      <button class="back-link" id="typeBack" data-i18n="rpt_back">‹ Choose a different type</button>
+      <h2 id="confirmTitle" data-i18n="btn_report">Report</h2>
+      <div class="loc-status" id="locStatus" data-i18n="loc_getting">Getting your location…</div>
+      <div class="loc-actions">
+        <button class="loc-btn" id="useLocBtn2" data-i18n="btn_useloc2">📍 Use my location</button>
+        <button class="loc-btn" id="tapMapBtn" data-i18n="btn_tapmap">Tap on map instead</button>
+      </div>
+      <p class="field-label" data-i18n="lbl_note">Note (optional)</p>
+      <textarea class="note-box" id="reportNote" rows="2" maxlength="160" placeholder="e.g. 2 unmarked SUVs by the gas station" data-i18n-ph="ph_note"></textarea>
+      <p class="charcount"><span id="noteCount">0</span>/160</p>
+      <button class="submit-btn" id="submitReport" disabled data-i18n="btn_report">Report</button>
+      <div class="privacy-note">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        <span data-i18n="priv_note">Anonymous. No account, no login, no personal data. Your exact position is rounded before it's shared.</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ABOUT SHEET -->
+<div class="scrim" id="aboutScrim">
+  <div class="sheet" role="dialog" aria-label="About">
+    <div class="grip"></div>
+    <h2 data-i18n="about_title">About this tool</h2>
+    <p class="sub" data-i18n="about_sub">A community-awareness map for sharing observations of immigration enforcement activity in public. Anonymous and crowdsourced.</p>
+
+    <div class="kyr-card about-section">
+      <h3 data-i18n="kyr_title">Know your rights</h3>
+      <ul>
+        <li data-i18n-html="kyr_li1">You have the right to remain silent. You don't have to answer questions about your birthplace or immigration status.</li>
+        <li data-i18n-html="kyr_li2">You don't have to open your door unless agents show a warrant <b>signed by a judge</b>. An ICE administrative warrant does not allow entry without consent.</li>
+        <li data-i18n-html="kyr_li3">You have the right to speak to a lawyer. Don't sign anything you don't understand.</li>
+        <li data-i18n-html="kyr_li4">You can record law enforcement in public.</li>
+      </ul>
+      <p style="margin:10px 0 0"><a href="https://www.aclu.org/know-your-rights/immigrants-rights" target="_blank" rel="noopener" data-i18n="kyr_link_aclu">ACLU: Immigrants' rights →</a><br><a href="https://www.ilrc.org/red-cards" target="_blank" rel="noopener" data-i18n="kyr_link_ilrc">ILRC Red Cards →</a></p>
+    </div>
+
+    <div class="rules-card about-section">
+      <h3 data-i18n="rules_title">Community rules</h3>
+      <ul>
+        <li data-i18n-html="rules_li1">Report only what you see in <b>public</b>. Be specific about place and time.</li>
+        <li data-i18n-html="rules_li2"><b>Never</b> post a person's name, face, license plate, or home address — not agents, not anyone.</li>
+        <li data-i18n-html="rules_li3">No threats, and nothing that encourages confronting, obstructing, or interfering with law enforcement. That's unsafe and illegal.</li>
+        <li data-i18n-html="rules_li4">Reports are unverified and may be wrong. Use your own judgment.</li>
+        <li data-i18n-html="rules_li5">Flag anything that breaks these rules.</li>
+      </ul>
+    </div>
+
+    <div class="about-section">
+      <h3 data-i18n="acc_title">A note on accuracy</h3>
+      <p data-i18n="acc_body">This is a prototype storing data in your browser's shared storage. Sharing observations of public law-enforcement activity is generally protected speech in the U.S. — using it to obstruct or harass anyone is not, and is against these rules.</p>
+    </div>
+    <button class="submit-btn" id="closeAbout" style="background:var(--ink)" data-i18n="btn_gotit">Got it</button>
+  </div>
+</div>
+
+<!-- LEFT DRAWER MENU -->
+<div class="drawer-scrim" id="drawerScrim">
+  <aside class="drawer" id="drawer" role="dialog" aria-label="Menu">
+    <div class="drawer-head">
+      <div class="drawer-title" data-i18n="drawer_settings">Settings</div>
+      <button class="icon-btn dark" id="drawerClose" onclick="closeDrawer()" aria-label="Close menu">✕</button>
+    </div>
+    <div class="drawer-body" id="drawerBody"></div>
+    <div class="drawer-ver">Community Watch · v0.4 · prototype</div>
+  </aside>
+</div>
+
+<!-- SETTINGS DETAIL -->
+<section class="settings-detail" id="settingsDetail" aria-hidden="true">
+  <div class="sd-head">
+    <button class="icon-btn dark" id="sdBack" onclick="closeDetail()" aria-label="Back">‹</button>
+    <div class="sd-title" id="sdTitle">Setting</div>
+    <button class="icon-btn dark" id="sdClose" onclick="closeDetail();closeDrawer()" aria-label="Close">✕</button>
+  </div>
+  <div class="sd-body" id="sdBody"></div>
+</section>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+/* ============ Config ============ */
+const TYPES = {
+  ice_check: {label:"ICE checkpoint",    hex:"#E23B3B", icon:"⛔",  group:"safety"},
+  ice_patrol:{label:"ICE vehicle",       hex:"#C0392B", icon:"🚙", group:"safety"},
+  ice_foot:  {label:"Agents on foot",    hex:"#B5536B", icon:"🚶", group:"safety"},
+  ice_raid:  {label:"Detainment / raid", hex:"#A2231D", icon:"🚨", group:"safety"},
+  traffic:   {label:"Traffic",           hex:"#E8743B", icon:"🚗", group:"road"},
+  police:    {label:"Police",            hex:"#2E6FD6", icon:"👮", group:"road"},
+  crash:     {label:"Crash",             hex:"#EE5253", icon:"💥", group:"road"},
+  hazard:    {label:"Hazard",            hex:"#F1C40F", icon:"⚠️", group:"road"},
+  closure:   {label:"Road closure",      hex:"#E67E22", icon:"🚧", group:"road"},
+  blocked:   {label:"Blocked lane",      hex:"#D35400", icon:"🛑", group:"road"},
+  weather:   {label:"Bad weather",       hex:"#5DADE2", icon:"⛈️", group:"road"},
+  gas:       {label:"Gas prices",        hex:"#27AE60", icon:"⛽", group:"road"},
+  roadside:  {label:"Roadside help",     hex:"#16A085", icon:"🆘", group:"road"},
+  other:     {label:"Place / other",     hex:"#5B6470", icon:"📍", group:"road"}
+};
+const FLAG_THRESHOLD = 3;
+// Set this to your deployed backend URL (e.g. "https://api.yoursite.com") to make
+// reports + area chats shared across EVERYONE. Leave "" to run the local prototype.
+// Leave "" when the SAME server serves this page and the API (the default deploy).
+// Set to a full URL (e.g. "https://community-watch.onrender.com") ONLY if the API
+// lives on a different host than this page.
+const API_BASE = "";
+// Talk to a backend whenever one is reachable: API_BASE is set, the page is served
+// over HTTPS (a real deploy), OR it's running on localhost (local testing with
+// `node server.js`). In the in-app preview / file:// it stays in local demo mode.
+const USE_BACKEND = !!API_BASE || (typeof location !== "undefined" &&
+  (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1"));
+const REPORT_TTL_HOURS = 24;   // reports auto-expire after this many hours — stale enforcement info is dangerous
+const TILE_URL = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}"; // swap for your own MapTiler/Mapbox URL at scale
+const DEFAULT_CENTER = [43.6591, -70.2568]; // Portland, ME area
+const DEFAULT_ZOOM = 12;
+const US_CENTER = [39.5, -98.35], US_ZOOM = 4;
+
+/* States + major cities: [name, lat, lng]. Starter dataset — expand freely. */
+const STATES = {
+ AL:{n:"Alabama",c:[32.8,-86.8],z:6,cities:[["Birmingham",33.5186,-86.8104],["Montgomery",32.3668,-86.3000],["Mobile",30.6954,-88.0399],["Huntsville",34.7304,-86.5861],["Tuscaloosa",33.2098,-87.5692]]},
+ AK:{n:"Alaska",c:[64.2,-149.5],z:4,cities:[["Anchorage",61.2181,-149.9003],["Fairbanks",64.8378,-147.7164],["Juneau",58.3019,-134.4197]]},
+ AZ:{n:"Arizona",c:[34.3,-111.7],z:6,cities:[["Phoenix",33.4484,-112.0740],["Tucson",32.2226,-110.9747],["Mesa",33.4152,-111.8315],["Chandler",33.3062,-111.8413],["Scottsdale",33.4942,-111.9261],["Flagstaff",35.1983,-111.6513]]},
+ AR:{n:"Arkansas",c:[34.8,-92.4],z:6,cities:[["Little Rock",34.7465,-92.2896],["Fayetteville",36.0626,-94.1574],["Fort Smith",35.3859,-94.3985],["Springdale",36.1867,-94.1288]]},
+ CA:{n:"California",c:[37.2,-119.3],z:5,cities:[["Los Angeles",34.0522,-118.2437],["San Diego",32.7157,-117.1611],["San Jose",37.3382,-121.8863],["San Francisco",37.7749,-122.4194],["Fresno",36.7378,-119.7871],["Sacramento",38.5816,-121.4944],["Long Beach",33.7701,-118.1937],["Oakland",37.8044,-122.2712],["Bakersfield",35.3733,-119.0187],["Anaheim",33.8366,-117.9143]]},
+ CO:{n:"Colorado",c:[39.0,-105.5],z:6,cities:[["Denver",39.7392,-104.9903],["Colorado Springs",38.8339,-104.8214],["Aurora",39.7294,-104.8319],["Fort Collins",40.5853,-105.0844],["Boulder",40.0150,-105.2705],["Pueblo",38.2544,-104.6091]]},
+ CT:{n:"Connecticut",c:[41.6,-72.7],z:8,cities:[["Bridgeport",41.1865,-73.1952],["New Haven",41.3083,-72.9279],["Hartford",41.7658,-72.6734],["Stamford",41.0534,-73.5387]]},
+ DE:{n:"Delaware",c:[39.0,-75.5],z:8,cities:[["Wilmington",39.7391,-75.5398],["Dover",39.1582,-75.5244],["Newark",39.6837,-75.7497]]},
+ DC:{n:"District of Columbia",c:[38.9,-77.03],z:11,cities:[["Washington",38.9072,-77.0369]]},
+ FL:{n:"Florida",c:[28.4,-82.4],z:6,cities:[["Jacksonville",30.3322,-81.6557],["Miami",25.7617,-80.1918],["Tampa",27.9506,-82.4572],["Orlando",28.5383,-81.3792],["St. Petersburg",27.7676,-82.6403],["Hialeah",25.8576,-80.2781],["Tallahassee",30.4383,-84.2807],["Fort Lauderdale",26.1224,-80.1373]]},
+ GA:{n:"Georgia",c:[32.7,-83.5],z:6,cities:[["Atlanta",33.7490,-84.3880],["Augusta",33.4735,-82.0105],["Columbus",32.4610,-84.9877],["Savannah",32.0809,-81.0912],["Athens",33.9519,-83.3576],["Macon",32.8407,-83.6324]]},
+ HI:{n:"Hawaii",c:[20.5,-157.0],z:6,cities:[["Honolulu",21.3069,-157.8583],["Hilo",19.7297,-155.0900],["Kailua",21.4022,-157.7394]]},
+ ID:{n:"Idaho",c:[44.1,-114.7],z:6,cities:[["Boise",43.6150,-116.2023],["Meridian",43.6121,-116.3915],["Nampa",43.5407,-116.5635],["Idaho Falls",43.4917,-112.0339]]},
+ IL:{n:"Illinois",c:[40.0,-89.2],z:6,cities:[["Chicago",41.8781,-87.6298],["Aurora",41.7606,-88.3201],["Naperville",41.7508,-88.1535],["Joliet",41.5250,-88.0817],["Rockford",42.2711,-89.0937],["Springfield",39.7817,-89.6501],["Peoria",40.6936,-89.5890]]},
+ IN:{n:"Indiana",c:[39.9,-86.3],z:6,cities:[["Indianapolis",39.7684,-86.1581],["Fort Wayne",41.0793,-85.1394],["Evansville",37.9716,-87.5711],["South Bend",41.6764,-86.2520],["Bloomington",39.1653,-86.5264]]},
+ IA:{n:"Iowa",c:[42.0,-93.5],z:6,cities:[["Des Moines",41.5868,-93.6250],["Cedar Rapids",41.9779,-91.6656],["Davenport",41.5236,-90.5776],["Iowa City",41.6611,-91.5302]]},
+ KS:{n:"Kansas",c:[38.5,-98.0],z:6,cities:[["Wichita",37.6872,-97.3301],["Overland Park",38.9822,-94.6708],["Kansas City",39.1142,-94.6275],["Topeka",39.0473,-95.6752],["Lawrence",38.9717,-95.2353]]},
+ KY:{n:"Kentucky",c:[37.5,-85.3],z:7,cities:[["Louisville",38.2527,-85.7585],["Lexington",38.0406,-84.5037],["Bowling Green",36.9685,-86.4808],["Frankfort",38.2009,-84.8733]]},
+ LA:{n:"Louisiana",c:[31.0,-92.0],z:6,cities:[["New Orleans",29.9511,-90.0715],["Baton Rouge",30.4515,-91.1871],["Shreveport",32.5252,-93.7502],["Lafayette",30.2241,-92.0198]]},
+ ME:{n:"Maine",c:[45.3,-69.2],z:7,cities:[["Portland",43.6591,-70.2568],["South Portland",43.6415,-70.2409],["Lewiston",44.1004,-70.2148],["Bangor",44.8012,-68.7778],["Augusta",44.3106,-69.7795],["Biddeford",43.4926,-70.4534]]},
+ MD:{n:"Maryland",c:[39.0,-76.7],z:7,cities:[["Baltimore",39.2904,-76.6122],["Columbia",39.2037,-76.8610],["Annapolis",38.9784,-76.4922],["Rockville",39.0840,-77.1528],["Silver Spring",38.9907,-77.0261]]},
+ MA:{n:"Massachusetts",c:[42.2,-71.8],z:7,cities:[["Boston",42.3601,-71.0589],["Worcester",42.2626,-71.8023],["Springfield",42.1015,-72.5898],["Cambridge",42.3736,-71.1097],["Lowell",42.6334,-71.3162]]},
+ MI:{n:"Michigan",c:[44.3,-85.6],z:6,cities:[["Detroit",42.3314,-83.0458],["Grand Rapids",42.9634,-85.6681],["Lansing",42.7325,-84.5555],["Ann Arbor",42.2808,-83.7430],["Flint",43.0125,-83.6875]]},
+ MN:{n:"Minnesota",c:[46.3,-94.3],z:6,cities:[["Minneapolis",44.9778,-93.2650],["St. Paul",44.9537,-93.0900],["Rochester",44.0121,-92.4802],["Duluth",46.7867,-92.1005]]},
+ MS:{n:"Mississippi",c:[32.7,-89.7],z:7,cities:[["Jackson",32.2988,-90.1848],["Gulfport",30.3674,-89.0928],["Biloxi",30.3960,-88.8853],["Hattiesburg",31.3271,-89.2903]]},
+ MO:{n:"Missouri",c:[38.4,-92.5],z:6,cities:[["Kansas City",39.0997,-94.5786],["St. Louis",38.6270,-90.1994],["Springfield",37.2090,-93.2923],["Columbia",38.9517,-92.3341],["Jefferson City",38.5767,-92.1735]]},
+ MT:{n:"Montana",c:[46.9,-110.0],z:6,cities:[["Billings",45.7833,-108.5007],["Missoula",46.8721,-113.9940],["Bozeman",45.6770,-111.0429],["Helena",46.5891,-112.0391]]},
+ NE:{n:"Nebraska",c:[41.5,-99.8],z:6,cities:[["Omaha",41.2565,-95.9345],["Lincoln",40.8136,-96.7026],["Bellevue",41.1544,-95.9146],["Grand Island",40.9264,-98.3420]]},
+ NV:{n:"Nevada",c:[39.3,-116.9],z:6,cities:[["Las Vegas",36.1699,-115.1398],["Henderson",36.0395,-114.9817],["Reno",39.5296,-119.8138],["North Las Vegas",36.1989,-115.1175]]},
+ NH:{n:"New Hampshire",c:[43.7,-71.6],z:7,cities:[["Manchester",42.9956,-71.4548],["Nashua",42.7654,-71.4676],["Concord",43.2081,-71.5376]]},
+ NJ:{n:"New Jersey",c:[40.1,-74.7],z:7,cities:[["Newark",40.7357,-74.1724],["Jersey City",40.7178,-74.0431],["Paterson",40.9168,-74.1718],["Trenton",40.2206,-74.7597],["Elizabeth",40.6639,-74.2107]]},
+ NM:{n:"New Mexico",c:[34.4,-106.0],z:6,cities:[["Albuquerque",35.0844,-106.6504],["Las Cruces",32.3199,-106.7637],["Santa Fe",35.6870,-105.9378],["Roswell",33.3943,-104.5230]]},
+ NY:{n:"New York",c:[42.9,-75.5],z:6,cities:[["New York City",40.7128,-74.0060],["Buffalo",42.8864,-78.8784],["Rochester",43.1566,-77.6088],["Yonkers",40.9312,-73.8987],["Syracuse",43.0481,-76.1474],["Albany",42.6526,-73.7562]]},
+ NC:{n:"North Carolina",c:[35.5,-79.4],z:6,cities:[["Charlotte",35.2271,-80.8431],["Raleigh",35.7796,-78.6382],["Greensboro",36.0726,-79.7920],["Durham",35.9940,-78.8986],["Winston-Salem",36.0999,-80.2442],["Fayetteville",35.0527,-78.8784]]},
+ ND:{n:"North Dakota",c:[47.5,-100.5],z:6,cities:[["Fargo",46.8772,-96.7898],["Bismarck",46.8083,-100.7837],["Grand Forks",47.9253,-97.0329]]},
+ OH:{n:"Ohio",c:[40.3,-82.8],z:6,cities:[["Columbus",39.9612,-82.9988],["Cleveland",41.4993,-81.6944],["Cincinnati",39.1031,-84.5120],["Toledo",41.6528,-83.5379],["Akron",41.0814,-81.5190],["Dayton",39.7589,-84.1916]]},
+ OK:{n:"Oklahoma",c:[35.5,-97.5],z:6,cities:[["Oklahoma City",35.4676,-97.5164],["Tulsa",36.1540,-95.9928],["Norman",35.2226,-97.4395],["Broken Arrow",36.0526,-95.7908]]},
+ OR:{n:"Oregon",c:[44.0,-120.5],z:6,cities:[["Portland",45.5152,-122.6784],["Salem",44.9429,-123.0351],["Eugene",44.0521,-123.0868],["Gresham",45.5001,-122.4302],["Bend",44.0582,-121.3153]]},
+ PA:{n:"Pennsylvania",c:[40.9,-77.6],z:6,cities:[["Philadelphia",39.9526,-75.1652],["Pittsburgh",40.4406,-79.9959],["Allentown",40.6084,-75.4902],["Erie",42.1292,-80.0851],["Harrisburg",40.2732,-76.8867],["Scranton",41.4090,-75.6624]]},
+ RI:{n:"Rhode Island",c:[41.6,-71.5],z:9,cities:[["Providence",41.8240,-71.4128],["Warwick",41.7001,-71.4162],["Cranston",41.7798,-71.4373]]},
+ SC:{n:"South Carolina",c:[33.9,-80.9],z:7,cities:[["Columbia",34.0007,-81.0348],["Charleston",32.7765,-79.9311],["North Charleston",32.8546,-79.9748],["Greenville",34.8526,-82.3940],["Myrtle Beach",33.6891,-78.8867]]},
+ SD:{n:"South Dakota",c:[44.4,-100.2],z:6,cities:[["Sioux Falls",43.5446,-96.7311],["Rapid City",44.0805,-103.2310],["Pierre",44.3683,-100.3510]]},
+ TN:{n:"Tennessee",c:[35.8,-86.4],z:6,cities:[["Nashville",36.1627,-86.7816],["Memphis",35.1495,-90.0490],["Knoxville",35.9606,-83.9207],["Chattanooga",35.0456,-85.3097],["Clarksville",36.5298,-87.3595]]},
+ TX:{n:"Texas",c:[31.5,-99.3],z:5,cities:[["Houston",29.7604,-95.3698],["San Antonio",29.4241,-98.4936],["Dallas",32.7767,-96.7970],["Austin",30.2672,-97.7431],["Fort Worth",32.7555,-97.3308],["El Paso",31.7619,-106.4850],["Arlington",32.7357,-97.1081],["Corpus Christi",27.8006,-97.3964],["Laredo",27.5306,-99.4803],["McAllen",26.2034,-98.2300]]},
+ UT:{n:"Utah",c:[39.3,-111.7],z:6,cities:[["Salt Lake City",40.7608,-111.8910],["West Valley City",40.6916,-112.0011],["Provo",40.2338,-111.6585],["Ogden",41.2230,-111.9738],["St. George",37.0965,-113.5684]]},
+ VT:{n:"Vermont",c:[44.0,-72.7],z:8,cities:[["Burlington",44.4759,-73.2121],["Montpelier",44.2601,-72.5754],["Rutland",43.6106,-72.9726]]},
+ VA:{n:"Virginia",c:[37.5,-78.7],z:6,cities:[["Virginia Beach",36.8529,-75.9780],["Norfolk",36.8508,-76.2859],["Richmond",37.5407,-77.4360],["Arlington",38.8816,-77.0910],["Alexandria",38.8048,-77.0469],["Roanoke",37.2710,-79.9414]]},
+ WA:{n:"Washington",c:[47.4,-120.5],z:6,cities:[["Seattle",47.6062,-122.3321],["Spokane",47.6588,-117.4260],["Tacoma",47.2529,-122.4443],["Vancouver",45.6387,-122.6615],["Bellevue",47.6101,-122.2015],["Olympia",47.0379,-122.9007]]},
+ WV:{n:"West Virginia",c:[38.6,-80.6],z:7,cities:[["Charleston",38.3498,-81.6326],["Huntington",38.4192,-82.4452],["Morgantown",39.6295,-79.9559]]},
+ WI:{n:"Wisconsin",c:[44.6,-89.9],z:6,cities:[["Milwaukee",43.0389,-87.9065],["Madison",43.0731,-89.4012],["Green Bay",44.5133,-88.0133],["Kenosha",42.5847,-87.8212]]},
+ WY:{n:"Wyoming",c:[43.0,-107.5],z:6,cities:[["Cheyenne",41.1400,-104.8202],["Casper",42.8666,-106.3131],["Laramie",41.3114,-105.5911]]}
+};
+function nearestCity(lat,lng){
+  let best=null,bd=Infinity;
+  for(const sc in STATES){ for(const ct of STATES[sc].cities){
+    const dlat=lat-ct[1], dlng=(lng-ct[2])*Math.cos(lat*Math.PI/180);
+    const d=dlat*dlat+dlng*dlng;
+    if(d<bd){ bd=d; best={state:sc,stateName:STATES[sc].n,city:ct[0],c:[ct[1],ct[2]]}; }
+  }}
+  return best;
+}
+
+/* ============ Storage layer (shared, with in-memory fallback) ============ */
+const hasStore = typeof window.storage !== "undefined";
+const mem = {};
+function withTimeout(p, ms){ return Promise.race([ Promise.resolve(p),
+  new Promise((_,rej)=>setTimeout(()=>rej(new Error("timeout")), ms)) ]); }
+const Store = {
+  async load(key, fb){
+    if(!hasStore){ return key in mem ? mem[key] : fb; }
+    try{ const r = await withTimeout(window.storage.get(key, true), 2500); return r&&r.value ? JSON.parse(r.value) : fb; }
+    catch(e){ return fb; }
+  },
+  async save(key, val){
+    if(!hasStore){ mem[key]=val; return true; }
+    try{ const r = await window.storage.set(key, JSON.stringify(val), true); return !!r; }
+    catch(e){ return false; }
+  },
+  async loadP(key, fb){
+    if(!hasStore){ return key in mem ? mem[key] : fb; }
+    try{ const r = await withTimeout(window.storage.get(key, false), 2500); return r&&r.value ? JSON.parse(r.value) : fb; }
+    catch(e){ return fb; }
+  },
+  async saveP(key, val){
+    if(!hasStore){ mem[key]=val; return true; }
+    try{ const r = await window.storage.set(key, JSON.stringify(val), false); return !!r; }
+    catch(e){ return false; }
+  }
+};
+async function apiGet(p){ const r=await fetch(API_BASE+p); if(!r.ok) throw new Error(r.status); return r.json(); }
+async function apiPost(p,b){ const r=await fetch(API_BASE+p,{method:"POST",
+  headers:{"Content-Type":"application/json"}, body:JSON.stringify(b)}); if(!r.ok) throw new Error(r.status); return r.json(); }
+
+/* ============ State ============ */
+let reports = [], messages = [];
+let filterWindow = 6;            // hours
+let geo = {state:null, city:null};
+let boardScope = "all";
+
+/* Sample reports — shown only when there are no real reports. Set DEMOS_ENABLED=false to remove. */
+const DEMOS_ENABLED = true;
+const demoReports = DEMOS_ENABLED ? [
+  {id:"demo1",type:"ice_check",lat:43.6610,lng:-70.2550,note:"Two unmarked SUVs near the transit station",ts:Date.now()-25*6e4,flags:0,state:"ME",city:"Portland",isDemo:true},
+  {id:"demo2",type:"ice_foot",lat:43.6700,lng:-70.2400,note:"Agents on foot asking people for ID outside the courthouse",ts:Date.now()-50*6e4,flags:0,state:"ME",city:"Portland",isDemo:true},
+  {id:"demo3",type:"police",lat:43.6560,lng:-70.2620,note:"Police parked on the shoulder",ts:Date.now()-35*6e4,flags:0,state:"ME",city:"Portland",isDemo:true},
+  {id:"demo4",type:"crash",lat:43.6480,lng:-70.2710,note:"Two-car crash, right lane blocked",ts:Date.now()-70*6e4,flags:0,state:"ME",city:"Portland",isDemo:true},
+  {id:"demo5",type:"ice_check",lat:43.6420,lng:-70.2400,note:"Checkpoint reported near Maine Mall Rd",ts:Date.now()-15*6e4,flags:0,state:"ME",city:"South Portland",isDemo:true},
+  {id:"demo6",type:"hazard",lat:43.6380,lng:-70.2500,note:"Debris in the road",ts:Date.now()-90*6e4,flags:0,state:"ME",city:"South Portland",isDemo:true},
+  {id:"demo7",type:"ice_raid",lat:44.1004,lng:-70.2148,note:"Reported detainment near the mill — verify before acting",ts:Date.now()-4*36e5,flags:0,state:"ME",city:"Lewiston",isDemo:true}
+] : [];
+function usingDemos(){ return reports.length===0 && demoReports.length>0; }
+function notExpired(r){ return r.isDemo || (Date.now()-r.ts) < REPORT_TTL_HOURS*3.6e6; }
+function allReports(){ const base = reports.length ? reports : reports.concat(demoReports); return base.filter(notExpired); }
+function isCorroborated(r){
+  if((r.confirms||0)>0) return true;
+  return allReports().some(o=> o.id!==r.id && !o.isDemo && o.type===r.type &&
+    Math.abs(o.lat-r.lat)<0.015 && Math.abs(o.lng-r.lng)<0.015);
+}
+let streetLayer = null;
+let settings = {lang:"en", showStreets:true, bigMarkers:false, soundOnReport:false, mapLayer:"all",
+  notifyEnabled:false, notifyScope:"city", notifyRadius:10, notifySafetyOnly:true, notifyLat:null, notifyLng:null,
+  notifyHomeState:null, notifyHomeCity:null, onboarded:false};
+let placing = false, pendingCoord = null, pendingType = null;
+
+/* ============ Internationalization ============ */
+const SUPPORTED_LANGS = ["en","es","pt","fr","so","ar"];
+const RTL_LANGS = ["ar"];
+const I18N = {
+ en:{
+  nav_map:"Map", nav_board:"Board", nav_trends:"Trends", status_loading:"Loading reports…",
+  chip_1h:"Last hour", chip_6h:"Last 6 hrs", chip_24h:"Last 24 hrs",
+  empty_title:"No recent reports", empty_body:"Nothing reported in this window. Tap <b>Report</b> if you see immigration enforcement activity in public.",
+  dyn_empty:"Nothing reported in <b>{area}</b> for this window. Tap <b>Report</b> if you see immigration enforcement activity in public.",
+  place_tap:"📍 <b>Tap the map</b> where you saw activity — or use your current location.",
+  btn_useloc:"Use my location", btn_cancel:"Cancel", btn_report:"Report", locating:"Locating…",
+  bf_all:"Everywhere", bf_area:"This area", ph_name:"Name (optional)", ph_msg:"Share an update with the community…",
+  board_empty_title:"No messages yet", board_empty_body:"Be the first to share an update, a resource, or a heads-up with the community.",
+  anonymous:"Anonymous", flag:"Flag",
+  tw_24h:"24 hrs", tw_7d:"7 days", tw_30d:"30 days", tw_all:"All time",
+  rpt_q:"What do you see?", rpt_sub:"Report public activity only. Don't include names, faces, plates, or home addresses of any person.",
+  rpt_back:"‹ Choose a different type", loc_getting:"Getting your location…", loc_set:"📍 Location set",
+  loc_nogps:"No GPS — using map center. Tap on map to set the exact spot.",
+  loc_failgps:"Couldn't get GPS — using map center. Tap on map to set the exact spot.",
+  btn_useloc2:"📍 Use my location", btn_tapmap:"Tap on map instead", lbl_note:"Note (optional)",
+  ph_note:"e.g. 2 unmarked SUVs by the gas station",
+  priv_note:"Anonymous. No account, no login, no personal data. Your exact position is rounded before it's shared.",
+  pop_confirmed:"✓ Confirmed by the community", pop_unconf:"⚠ Unconfirmed — verify before acting",
+  pop_stillhere:"✓ Still here", pop_nothere:"✕ Not here", pop_sample:"SAMPLE",
+  t_confirmed:"Thanks — confirmed still here", t_added:"Report added — thank you",
+  t_unreachable:"Server unreachable — saved on device", t_already_flag:"Already flagged",
+  t_flagged:"Flagged for review", t_msg_hidden:"Message hidden — thanks",
+  t_loc_unavail_map:"Location unavailable — tap the map", t_loc_fail_map:"Couldn't get location — tap the map",
+  t_loc_unavail:"Location unavailable", t_finding_area:"Finding your area…", t_loc_fail:"Couldn't get your location",
+  t_summary_copied:"Summary copied", t_link_copied:"Link copied",
+  tnow:"just now", tmin:"{n}m ago", thr:"{n}h ago", tday:"{n}d ago",
+  ob_sub:"A community map for sharing what you see in public — so neighbors can stay informed and look out for each other.",
+  ob_li1:"<b>See activity</b> near you on the live map, and patterns over time under Trends.",
+  ob_li2:"<b>Report</b> what you witness in public — tap <b>+ Report</b>, pick what you see, confirm the spot.",
+  ob_li3:"<b>Confirm or correct</b> others with “Still here / Not here” so the map stays accurate.",
+  ob_rules:"<b>Please report responsibly.</b> Share only what's happening in public. Never post anyone's name, face, license plate, or home address. No threats and never interfere with law enforcement. Reports are unverified and expire after 24h — use your own judgment.",
+  ob_start:"Get started", ob_rights:"Know your rights →",
+  about_title:"About this tool", about_sub:"A community-awareness map for sharing observations of immigration enforcement activity in public. Anonymous and crowdsourced.",
+  kyr_title:"Know your rights",
+  kyr_li1:"You have the right to remain silent. You don't have to answer questions about your birthplace or immigration status.",
+  kyr_li2:"You don't have to open your door unless agents show a warrant <b>signed by a judge</b>. An ICE administrative warrant does not allow entry without consent.",
+  kyr_li3:"You have the right to speak to a lawyer. Don't sign anything you don't understand.",
+  kyr_li4:"You can record law enforcement in public.",
+  kyr_link_aclu:"ACLU: Immigrants' rights →", kyr_link_ilrc:"ILRC Red Cards →",
+  rules_title:"Community rules",
+  rules_li1:"Report only what you see in <b>public</b>. Be specific about place and time.",
+  rules_li2:"<b>Never</b> post a person's name, face, license plate, or home address — not agents, not anyone.",
+  rules_li3:"No threats, and nothing that encourages confronting, obstructing, or interfering with law enforcement. That's unsafe and illegal.",
+  rules_li4:"Reports are unverified and may be wrong. Use your own judgment.",
+  rules_li5:"Flag anything that breaks these rules.",
+  acc_title:"A note on accuracy", acc_body:"This is a prototype storing data in your browser's shared storage. Sharing observations of public law-enforcement activity is generally protected speech in the U.S. — using it to obstruct or harass anyone is not, and is against these rules.",
+  btn_gotit:"Got it",
+  opt_nationwide:"Nationwide", opt_city:"City", opt_allcities:"All cities",
+  drawer_settings:"Settings", lang_label:"Language",
+  tr_reports:"Reports", tr_states_active:"States active", tr_cities_active:"Cities active",
+  tr_h_state:"Most activity by state", tr_h_cities:"Top cities", tr_h_cat:"By category",
+  tr_share:"Share", tr_no_state:"No state data yet.", tr_no_city:"No city data yet.",
+  tr_note:"Community-reported and unverified. Counts reflect reports submitted in the selected window.",
+  tr_empty_title:"No activity in this window", tr_empty_body:"As reports come in, the most active states, cities, and categories show up here.",
+  st_reports:"reports", st_no:"No reports", st_window:"last 6 hrs", word_nationwide:"nationwide", word_sample:"(sample)",
+  type_ice_check:"ICE checkpoint", type_ice_patrol:"ICE vehicle", type_ice_foot:"Agents on foot", type_ice_raid:"Detainment / raid",
+  type_traffic:"Traffic", type_police:"Police", type_crash:"Crash", type_hazard:"Hazard", type_closure:"Road closure",
+  type_blocked:"Blocked lane", type_weather:"Bad weather", type_gas:"Gas prices", type_roadside:"Roadside help", type_other:"Place / other"
+ },
+ es:{
+  nav_map:"Mapa", nav_board:"Foro", nav_trends:"Tendencias", status_loading:"Cargando reportes…",
+  chip_1h:"Última hora", chip_6h:"Últimas 6 h", chip_24h:"Últimas 24 h",
+  empty_title:"Sin reportes recientes", empty_body:"Nada reportado en este periodo. Toca <b>Reportar</b> si ves actividad de control migratorio en público.",
+  dyn_empty:"Nada reportado en <b>{area}</b> en este periodo. Toca <b>Reportar</b> si ves actividad de control migratorio en público.",
+  place_tap:"📍 <b>Toca el mapa</b> donde viste la actividad — o usa tu ubicación actual.",
+  btn_useloc:"Usar mi ubicación", btn_cancel:"Cancelar", btn_report:"Reportar", locating:"Ubicando…",
+  bf_all:"En todas partes", bf_area:"Esta zona", ph_name:"Nombre (opcional)", ph_msg:"Comparte una novedad con la comunidad…",
+  board_empty_title:"Aún no hay mensajes", board_empty_body:"Sé el primero en compartir una novedad, un recurso o un aviso con la comunidad.",
+  anonymous:"Anónimo", flag:"Reportar",
+  tw_24h:"24 h", tw_7d:"7 días", tw_30d:"30 días", tw_all:"Todo",
+  rpt_q:"¿Qué ves?", rpt_sub:"Reporta solo actividad pública. No incluyas nombres, rostros, placas ni domicilios de ninguna persona.",
+  rpt_back:"‹ Elegir otro tipo", loc_getting:"Obteniendo tu ubicación…", loc_set:"📍 Ubicación fijada",
+  loc_nogps:"Sin GPS — usando el centro del mapa. Toca el mapa para fijar el punto exacto.",
+  loc_failgps:"No se pudo obtener el GPS — usando el centro del mapa. Toca el mapa para fijar el punto exacto.",
+  btn_useloc2:"📍 Usar mi ubicación", btn_tapmap:"Mejor toca el mapa", lbl_note:"Nota (opcional)",
+  ph_note:"ej. 2 camionetas sin identificación junto a la gasolinera",
+  priv_note:"Anónimo. Sin cuenta, sin inicio de sesión, sin datos personales. Tu posición exacta se redondea antes de compartirse.",
+  pop_confirmed:"✓ Confirmado por la comunidad", pop_unconf:"⚠ Sin confirmar — verifica antes de actuar",
+  pop_stillhere:"✓ Sigue aquí", pop_nothere:"✕ Ya no está", pop_sample:"EJEMPLO",
+  t_confirmed:"Gracias — confirmado que sigue aquí", t_added:"Reporte agregado — gracias",
+  t_unreachable:"Servidor inalcanzable — guardado en el dispositivo", t_already_flag:"Ya reportado",
+  t_flagged:"Marcado para revisión", t_msg_hidden:"Mensaje oculto — gracias",
+  t_loc_unavail_map:"Ubicación no disponible — toca el mapa", t_loc_fail_map:"No se pudo obtener la ubicación — toca el mapa",
+  t_loc_unavail:"Ubicación no disponible", t_finding_area:"Buscando tu zona…", t_loc_fail:"No se pudo obtener tu ubicación",
+  t_summary_copied:"Resumen copiado", t_link_copied:"Enlace copiado",
+  tnow:"ahora mismo", tmin:"hace {n} min", thr:"hace {n} h", tday:"hace {n} d",
+  ob_sub:"Un mapa comunitario para compartir lo que ves en público — para que los vecinos se mantengan informados y se cuiden entre sí.",
+  ob_li1:"<b>Mira la actividad</b> cerca de ti en el mapa en vivo, y los patrones a lo largo del tiempo en Tendencias.",
+  ob_li2:"<b>Reporta</b> lo que presencias en público — toca <b>+ Reportar</b>, elige lo que ves y confirma el lugar.",
+  ob_li3:"<b>Confirma o corrige</b> a otros con «Sigue aquí / Ya no está» para que el mapa siga siendo preciso.",
+  ob_rules:"<b>Reporta con responsabilidad.</b> Comparte solo lo que ocurre en público. Nunca publiques el nombre, rostro, placa o domicilio de nadie. Sin amenazas y nunca interfieras con las autoridades. Los reportes no están verificados y caducan a las 24 h — usa tu propio criterio.",
+  ob_start:"Empezar", ob_rights:"Conoce tus derechos →",
+  about_title:"Acerca de esta herramienta", about_sub:"Un mapa de concientización comunitaria para compartir observaciones de actividad de control migratorio en público. Anónimo y colaborativo.",
+  kyr_title:"Conoce tus derechos",
+  kyr_li1:"Tienes derecho a guardar silencio. No tienes que responder preguntas sobre tu lugar de nacimiento ni tu estatus migratorio.",
+  kyr_li2:"No tienes que abrir tu puerta a menos que los agentes muestren una orden <b>firmada por un juez</b>. Una orden administrativa de ICE no permite la entrada sin consentimiento.",
+  kyr_li3:"Tienes derecho a hablar con un abogado. No firmes nada que no entiendas.",
+  kyr_li4:"Puedes grabar a las autoridades en público.",
+  kyr_link_aclu:"ACLU: Derechos de inmigrantes →", kyr_link_ilrc:"Tarjetas Rojas de ILRC →",
+  rules_title:"Reglas de la comunidad",
+  rules_li1:"Reporta solo lo que ves en <b>público</b>. Sé específico con el lugar y la hora.",
+  rules_li2:"<b>Nunca</b> publiques el nombre, rostro, placa o domicilio de una persona — ni de agentes ni de nadie.",
+  rules_li3:"Sin amenazas, ni nada que incite a confrontar, obstruir o interferir con las autoridades. Es peligroso e ilegal.",
+  rules_li4:"Los reportes no están verificados y pueden ser erróneos. Usa tu propio criterio.",
+  rules_li5:"Marca cualquier cosa que rompa estas reglas.",
+  acc_title:"Una nota sobre la precisión", acc_body:"Este es un prototipo que guarda datos en el almacenamiento compartido de tu navegador. Compartir observaciones de actividad policial en público suele ser expresión protegida en EE. UU.; usarlo para obstruir o acosar a alguien no lo es y va contra estas reglas.",
+  btn_gotit:"Entendido",
+  opt_nationwide:"Todo el país", opt_city:"Ciudad", opt_allcities:"Todas las ciudades",
+  drawer_settings:"Ajustes", lang_label:"Idioma",
+  tr_reports:"Reportes", tr_states_active:"Estados activos", tr_cities_active:"Ciudades activas",
+  tr_h_state:"Mayor actividad por estado", tr_h_cities:"Ciudades principales", tr_h_cat:"Por categoría",
+  tr_share:"Compartir", tr_no_state:"Aún no hay datos por estado.", tr_no_city:"Aún no hay datos por ciudad.",
+  tr_note:"Reportado por la comunidad y sin verificar. Los conteos reflejan los reportes enviados en el periodo seleccionado.",
+  tr_empty_title:"Sin actividad en este periodo", tr_empty_body:"A medida que lleguen reportes, aquí aparecerán los estados, ciudades y categorías más activos.",
+  st_reports:"reportes", st_no:"Sin reportes", st_window:"últimas 6 h", word_nationwide:"todo el país", word_sample:"(ejemplo)",
+  type_ice_check:"Retén de ICE", type_ice_patrol:"Vehículo de ICE", type_ice_foot:"Agentes a pie", type_ice_raid:"Detención / redada",
+  type_traffic:"Tráfico", type_police:"Policía", type_crash:"Choque", type_hazard:"Peligro", type_closure:"Cierre de vía",
+  type_blocked:"Carril bloqueado", type_weather:"Mal tiempo", type_gas:"Precios de gasolina", type_roadside:"Ayuda en carretera", type_other:"Lugar / otro"
+ },
+ pt:{
+  nav_map:"Mapa", nav_board:"Mural", nav_trends:"Tendências", status_loading:"Carregando relatos…",
+  chip_1h:"Última hora", chip_6h:"Últimas 6 h", chip_24h:"Últimas 24 h",
+  empty_title:"Sem relatos recentes", empty_body:"Nada relatado neste período. Toque em <b>Relatar</b> se vir atividade de fiscalização migratória em público.",
+  dyn_empty:"Nada relatado em <b>{area}</b> neste período. Toque em <b>Relatar</b> se vir atividade de fiscalização migratória em público.",
+  place_tap:"📍 <b>Toque no mapa</b> onde você viu a atividade — ou use sua localização atual.",
+  btn_useloc:"Usar minha localização", btn_cancel:"Cancelar", btn_report:"Relatar", locating:"Localizando…",
+  bf_all:"Em todo lugar", bf_area:"Esta área", ph_name:"Nome (opcional)", ph_msg:"Compartilhe uma novidade com a comunidade…",
+  board_empty_title:"Ainda sem mensagens", board_empty_body:"Seja o primeiro a compartilhar uma novidade, um recurso ou um aviso com a comunidade.",
+  anonymous:"Anônimo", flag:"Sinalizar",
+  tw_24h:"24 h", tw_7d:"7 dias", tw_30d:"30 dias", tw_all:"Tudo",
+  rpt_q:"O que você vê?", rpt_sub:"Relate apenas atividade pública. Não inclua nomes, rostos, placas nem endereços de qualquer pessoa.",
+  rpt_back:"‹ Escolher outro tipo", loc_getting:"Obtendo sua localização…", loc_set:"📍 Localização definida",
+  loc_nogps:"Sem GPS — usando o centro do mapa. Toque no mapa para definir o ponto exato.",
+  loc_failgps:"Não foi possível obter o GPS — usando o centro do mapa. Toque no mapa para definir o ponto exato.",
+  btn_useloc2:"📍 Usar minha localização", btn_tapmap:"Tocar no mapa", lbl_note:"Observação (opcional)",
+  ph_note:"ex.: 2 SUVs sem identificação perto do posto de gasolina",
+  priv_note:"Anônimo. Sem conta, sem login, sem dados pessoais. Sua posição exata é arredondada antes de ser compartilhada.",
+  pop_confirmed:"✓ Confirmado pela comunidade", pop_unconf:"⚠ Não confirmado — verifique antes de agir",
+  pop_stillhere:"✓ Ainda aqui", pop_nothere:"✕ Não está mais", pop_sample:"EXEMPLO",
+  t_confirmed:"Obrigado — confirmado que ainda está aqui", t_added:"Relato adicionado — obrigado",
+  t_unreachable:"Servidor inacessível — salvo no dispositivo", t_already_flag:"Já sinalizado",
+  t_flagged:"Sinalizado para revisão", t_msg_hidden:"Mensagem ocultada — obrigado",
+  t_loc_unavail_map:"Localização indisponível — toque no mapa", t_loc_fail_map:"Não foi possível obter a localização — toque no mapa",
+  t_loc_unavail:"Localização indisponível", t_finding_area:"Procurando sua área…", t_loc_fail:"Não foi possível obter sua localização",
+  t_summary_copied:"Resumo copiado", t_link_copied:"Link copiado",
+  tnow:"agora mesmo", tmin:"há {n} min", thr:"há {n} h", tday:"há {n} d",
+  ob_sub:"Um mapa comunitário para compartilhar o que você vê em público — para que os vizinhos fiquem informados e cuidem uns dos outros.",
+  ob_li1:"<b>Veja a atividade</b> perto de você no mapa ao vivo e os padrões ao longo do tempo em Tendências.",
+  ob_li2:"<b>Relate</b> o que você presencia em público — toque em <b>+ Relatar</b>, escolha o que vê e confirme o local.",
+  ob_li3:"<b>Confirme ou corrija</b> outros com “Ainda aqui / Não está mais” para o mapa continuar preciso.",
+  ob_rules:"<b>Relate com responsabilidade.</b> Compartilhe apenas o que acontece em público. Nunca publique nome, rosto, placa ou endereço de ninguém. Sem ameaças e nunca interfira com as autoridades. Os relatos não são verificados e expiram após 24h — use seu próprio julgamento.",
+  ob_start:"Começar", ob_rights:"Conheça seus direitos →",
+  about_title:"Sobre esta ferramenta", about_sub:"Um mapa de conscientização comunitária para compartilhar observações de atividade de fiscalização migratória em público. Anônimo e colaborativo.",
+  kyr_title:"Conheça seus direitos",
+  kyr_li1:"Você tem o direito de permanecer em silêncio. Não precisa responder perguntas sobre seu local de nascimento ou situação migratória.",
+  kyr_li2:"Você não precisa abrir a porta a menos que os agentes mostrem um mandado <b>assinado por um juiz</b>. Um mandado administrativo do ICE não permite a entrada sem consentimento.",
+  kyr_li3:"Você tem o direito de falar com um advogado. Não assine nada que não entenda.",
+  kyr_li4:"Você pode gravar as autoridades em público.",
+  kyr_link_aclu:"ACLU: Direitos dos imigrantes →", kyr_link_ilrc:"Cartões Vermelhos do ILRC →",
+  rules_title:"Regras da comunidade",
+  rules_li1:"Relate apenas o que você vê em <b>público</b>. Seja específico sobre local e horário.",
+  rules_li2:"<b>Nunca</b> publique nome, rosto, placa ou endereço de uma pessoa — nem de agentes, nem de ninguém.",
+  rules_li3:"Sem ameaças e nada que incentive confrontar, obstruir ou interferir com as autoridades. Isso é perigoso e ilegal.",
+  rules_li4:"Os relatos não são verificados e podem estar errados. Use seu próprio julgamento.",
+  rules_li5:"Sinalize qualquer coisa que quebre estas regras.",
+  acc_title:"Uma nota sobre precisão", acc_body:"Este é um protótipo que armazena dados no armazenamento compartilhado do seu navegador. Compartilhar observações de atividade policial em público costuma ser expressão protegida nos EUA — usá-lo para obstruir ou assediar alguém não é, e vai contra estas regras.",
+  btn_gotit:"Entendi",
+  opt_nationwide:"Todo o país", opt_city:"Cidade", opt_allcities:"Todas as cidades",
+  drawer_settings:"Configurações", lang_label:"Idioma",
+  tr_reports:"Relatos", tr_states_active:"Estados ativos", tr_cities_active:"Cidades ativas",
+  tr_h_state:"Maior atividade por estado", tr_h_cities:"Principais cidades", tr_h_cat:"Por categoria",
+  tr_share:"Compartilhar", tr_no_state:"Ainda sem dados por estado.", tr_no_city:"Ainda sem dados por cidade.",
+  tr_note:"Relatado pela comunidade e não verificado. As contagens refletem os relatos enviados no período selecionado.",
+  tr_empty_title:"Sem atividade neste período", tr_empty_body:"À medida que os relatos chegam, os estados, cidades e categorias mais ativos aparecem aqui.",
+  st_reports:"relatos", st_no:"Sem relatos", st_window:"últimas 6 h", word_nationwide:"todo o país", word_sample:"(exemplo)",
+  type_ice_check:"Posto de controle do ICE", type_ice_patrol:"Veículo do ICE", type_ice_foot:"Agentes a pé", type_ice_raid:"Detenção / batida",
+  type_traffic:"Trânsito", type_police:"Polícia", type_crash:"Acidente", type_hazard:"Perigo", type_closure:"Via fechada",
+  type_blocked:"Faixa bloqueada", type_weather:"Mau tempo", type_gas:"Preço da gasolina", type_roadside:"Ajuda na estrada", type_other:"Local / outro"
+ },
+ fr:{
+  nav_map:"Carte", nav_board:"Forum", nav_trends:"Tendances", status_loading:"Chargement des signalements…",
+  chip_1h:"Dernière heure", chip_6h:"6 dernières h", chip_24h:"24 dernières h",
+  empty_title:"Aucun signalement récent", empty_body:"Rien de signalé sur cette période. Touchez <b>Signaler</b> si vous voyez une activité de contrôle de l'immigration en public.",
+  dyn_empty:"Rien de signalé à <b>{area}</b> sur cette période. Touchez <b>Signaler</b> si vous voyez une activité de contrôle de l'immigration en public.",
+  place_tap:"📍 <b>Touchez la carte</b> à l'endroit où vous avez vu l'activité — ou utilisez votre position actuelle.",
+  btn_useloc:"Utiliser ma position", btn_cancel:"Annuler", btn_report:"Signaler", locating:"Localisation…",
+  bf_all:"Partout", bf_area:"Cette zone", ph_name:"Nom (facultatif)", ph_msg:"Partagez une info avec la communauté…",
+  board_empty_title:"Aucun message pour l'instant", board_empty_body:"Soyez le premier à partager une info, une ressource ou une alerte avec la communauté.",
+  anonymous:"Anonyme", flag:"Signaler",
+  tw_24h:"24 h", tw_7d:"7 jours", tw_30d:"30 jours", tw_all:"Tout",
+  rpt_q:"Que voyez-vous ?", rpt_sub:"Signalez uniquement une activité publique. N'incluez ni nom, ni visage, ni plaque, ni adresse de qui que ce soit.",
+  rpt_back:"‹ Choisir un autre type", loc_getting:"Obtention de votre position…", loc_set:"📍 Position définie",
+  loc_nogps:"Pas de GPS — centre de la carte utilisé. Touchez la carte pour définir l'endroit exact.",
+  loc_failgps:"Impossible d'obtenir le GPS — centre de la carte utilisé. Touchez la carte pour définir l'endroit exact.",
+  btn_useloc2:"📍 Utiliser ma position", btn_tapmap:"Toucher la carte plutôt", lbl_note:"Note (facultatif)",
+  ph_note:"ex. : 2 SUV banalisés près de la station-service",
+  priv_note:"Anonyme. Aucun compte, aucune connexion, aucune donnée personnelle. Votre position exacte est arrondie avant d'être partagée.",
+  pop_confirmed:"✓ Confirmé par la communauté", pop_unconf:"⚠ Non confirmé — vérifiez avant d'agir",
+  pop_stillhere:"✓ Toujours là", pop_nothere:"✕ Plus là", pop_sample:"EXEMPLE",
+  t_confirmed:"Merci — confirmé toujours présent", t_added:"Signalement ajouté — merci",
+  t_unreachable:"Serveur injoignable — enregistré sur l'appareil", t_already_flag:"Déjà signalé",
+  t_flagged:"Signalé pour examen", t_msg_hidden:"Message masqué — merci",
+  t_loc_unavail_map:"Position indisponible — touchez la carte", t_loc_fail_map:"Impossible d'obtenir la position — touchez la carte",
+  t_loc_unavail:"Position indisponible", t_finding_area:"Recherche de votre zone…", t_loc_fail:"Impossible d'obtenir votre position",
+  t_summary_copied:"Résumé copié", t_link_copied:"Lien copié",
+  tnow:"à l'instant", tmin:"il y a {n} min", thr:"il y a {n} h", tday:"il y a {n} j",
+  ob_sub:"Une carte communautaire pour partager ce que vous voyez en public — afin que les voisins restent informés et veillent les uns sur les autres.",
+  ob_li1:"<b>Voyez l'activité</b> près de chez vous sur la carte en direct, et les tendances dans le temps sous Tendances.",
+  ob_li2:"<b>Signalez</b> ce que vous voyez en public — touchez <b>+ Signaler</b>, choisissez ce que vous voyez, confirmez l'endroit.",
+  ob_li3:"<b>Confirmez ou corrigez</b> les autres avec « Toujours là / Plus là » pour garder la carte exacte.",
+  ob_rules:"<b>Signalez de façon responsable.</b> Ne partagez que ce qui se passe en public. Ne publiez jamais le nom, le visage, la plaque ou l'adresse de qui que ce soit. Aucune menace et n'interférez jamais avec les forces de l'ordre. Les signalements ne sont pas vérifiés et expirent après 24 h — faites preuve de jugement.",
+  ob_start:"Commencer", ob_rights:"Connaître vos droits →",
+  about_title:"À propos de cet outil", about_sub:"Une carte de sensibilisation communautaire pour partager des observations d'activité de contrôle de l'immigration en public. Anonyme et collaborative.",
+  kyr_title:"Connaître vos droits",
+  kyr_li1:"Vous avez le droit de garder le silence. Vous n'êtes pas obligé de répondre aux questions sur votre lieu de naissance ou votre statut migratoire.",
+  kyr_li2:"Vous n'êtes pas obligé d'ouvrir votre porte sauf si les agents présentent un mandat <b>signé par un juge</b>. Un mandat administratif de l'ICE n'autorise pas l'entrée sans consentement.",
+  kyr_li3:"Vous avez le droit de parler à un avocat. Ne signez rien que vous ne comprenez pas.",
+  kyr_li4:"Vous pouvez filmer les forces de l'ordre en public.",
+  kyr_link_aclu:"ACLU : droits des immigrés →", kyr_link_ilrc:"Cartes rouges de l'ILRC →",
+  rules_title:"Règles de la communauté",
+  rules_li1:"Ne signalez que ce que vous voyez en <b>public</b>. Soyez précis sur le lieu et l'heure.",
+  rules_li2:"<b>Ne publiez jamais</b> le nom, le visage, la plaque ou l'adresse d'une personne — ni des agents, ni de quiconque.",
+  rules_li3:"Aucune menace, et rien qui encourage à confronter, entraver ou gêner les forces de l'ordre. C'est dangereux et illégal.",
+  rules_li4:"Les signalements ne sont pas vérifiés et peuvent être erronés. Faites preuve de jugement.",
+  rules_li5:"Signalez tout ce qui enfreint ces règles.",
+  acc_title:"Une note sur l'exactitude", acc_body:"Ceci est un prototype qui stocke les données dans le stockage partagé de votre navigateur. Partager des observations d'activité policière en public est généralement une expression protégée aux États-Unis — l'utiliser pour entraver ou harceler quelqu'un ne l'est pas et va à l'encontre de ces règles.",
+  btn_gotit:"Compris",
+  opt_nationwide:"Tout le pays", opt_city:"Ville", opt_allcities:"Toutes les villes",
+  drawer_settings:"Paramètres", lang_label:"Langue",
+  tr_reports:"Signalements", tr_states_active:"États actifs", tr_cities_active:"Villes actives",
+  tr_h_state:"Activité par État", tr_h_cities:"Principales villes", tr_h_cat:"Par catégorie",
+  tr_share:"Partager", tr_no_state:"Pas encore de données par État.", tr_no_city:"Pas encore de données par ville.",
+  tr_note:"Signalé par la communauté et non vérifié. Les chiffres reflètent les signalements soumis sur la période choisie.",
+  tr_empty_title:"Aucune activité sur cette période", tr_empty_body:"À mesure que les signalements arrivent, les États, villes et catégories les plus actifs apparaissent ici.",
+  st_reports:"signalements", st_no:"Aucun signalement", st_window:"6 dernières h", word_nationwide:"tout le pays", word_sample:"(exemple)",
+  type_ice_check:"Barrage de l'ICE", type_ice_patrol:"Véhicule de l'ICE", type_ice_foot:"Agents à pied", type_ice_raid:"Arrestation / descente",
+  type_traffic:"Circulation", type_police:"Police", type_crash:"Accident", type_hazard:"Danger", type_closure:"Route fermée",
+  type_blocked:"Voie bloquée", type_weather:"Mauvais temps", type_gas:"Prix de l'essence", type_roadside:"Aide routière", type_other:"Lieu / autre"
+ },
+ so:{
+  nav_map:"Khariidad", nav_board:"Looxa", nav_trends:"Isbeddel", status_loading:"Soo dejinta warbixinnada…",
+  chip_1h:"Saacaddii u dambeysay", chip_6h:"6 saac ee la soo dhaafay", chip_24h:"24 saac ee la soo dhaafay",
+  empty_title:"Ma jiraan warbixino dhowaan", empty_body:"Waxba lagama soo sheegin muddadan. Taabo <b>Soo sheeg</b> haddii aad aragto hawl socdaalka oo meel fagaare ah.",
+  dyn_empty:"Waxba lagama soo sheegin <b>{area}</b> muddadan. Taabo <b>Soo sheeg</b> haddii aad aragto hawl socdaalka oo meel fagaare ah.",
+  place_tap:"📍 <b>Taabo khariidadda</b> meesha aad hawsha ku aragtay — ama isticmaal goobtaada hadda.",
+  btn_useloc:"Isticmaal goobtayda", btn_cancel:"Jooji", btn_report:"Soo sheeg", locating:"Raadinta goobta…",
+  bf_all:"Meel kasta", bf_area:"Aagaagan", ph_name:"Magac (ikhtiyaari)", ph_msg:"La wadaag bulshada war cusub…",
+  board_empty_title:"Weli ma jiraan fariimo", board_empty_body:"Noqo qofka ugu horreeya ee la wadaaga bulshada war, kheyraad, ama digniin.",
+  anonymous:"Qarsoodi", flag:"Calaamadee",
+  tw_24h:"24 saac", tw_7d:"7 maalmood", tw_30d:"30 maalmood", tw_all:"Wakhti kasta",
+  rpt_q:"Maxaad aragtaa?", rpt_sub:"Kaliya soo sheeg hawl fagaare ah. Ha ku darin magac, weji, taarikada gaariga, ama cinwaanka guriga qofna.",
+  rpt_back:"‹ Dooro nooc kale", loc_getting:"Helitaanka goobtaada…", loc_set:"📍 Goobta waa la dejiyey",
+  loc_nogps:"GPS ma jiro — waxaa la isticmaalayaa bartamaha khariidadda. Taabo khariidadda si aad u cayimto goobta saxda ah.",
+  loc_failgps:"Lama heli karin GPS — waxaa la isticmaalayaa bartamaha khariidadda. Taabo khariidadda si aad u cayimto goobta saxda ah.",
+  btn_useloc2:"📍 Isticmaal goobtayda", btn_tapmap:"Taabo khariidadda halkii", lbl_note:"Qoraal (ikhtiyaari)",
+  ph_note:"tusaale: 2 gaari oo aan calaamad lahayn oo ag yaal saldhigga shidaalka",
+  priv_note:"Qarsoodi. Akoon ma leh, gelid ma leh, xog shaqsiyeed ma leh. Goobtaada saxda ah waa la qiyaasaa ka hor inta aan la wadaagin.",
+  pop_confirmed:"✓ Waxaa xaqiijiyey bulshada", pop_unconf:"⚠ Lama xaqiijin — hubi ka hor intaadan wax qaban",
+  pop_stillhere:"✓ Weli halkan", pop_nothere:"✕ Ma joogo", pop_sample:"TUSAALE",
+  t_confirmed:"Mahadsanid — waa la xaqiijiyey inuu weli joogo", t_added:"Warbixinta waa lagu daray — mahadsanid",
+  t_unreachable:"Server lama gaari karo — waxaa lagu kaydiyey qalabka", t_already_flag:"Hore ayaa loo calaamadeeyey",
+  t_flagged:"Waxaa loo calaamadeeyey dib-u-eegis", t_msg_hidden:"Fariinta waa la qariyey — mahadsanid",
+  t_loc_unavail_map:"Goobta lama heli karo — taabo khariidadda", t_loc_fail_map:"Lama heli karin goobta — taabo khariidadda",
+  t_loc_unavail:"Goobta lama heli karo", t_finding_area:"Raadinta aagaaga…", t_loc_fail:"Lama heli karin goobtaada",
+  t_summary_copied:"Kooban waa la koobiyeeyey", t_link_copied:"Linkiga waa la koobiyeeyey",
+  tnow:"hadda", tmin:"{n} daqiiqo ka hor", thr:"{n} saac ka hor", tday:"{n} maalmood ka hor",
+  ob_sub:"Khariidad bulsho oo lagu wadaago waxa aad meel fagaare ah ku aragto — si deriska u sii ogaadaan oo midba midka kale u eego.",
+  ob_li1:"<b>Arag hawsha</b> kuu dhow khariidadda tooska ah, iyo qaababka muddada dheer ee hoos yaal Isbeddel.",
+  ob_li2:"<b>Soo sheeg</b> waxa aad meel fagaare ah ku aragto — taabo <b>+ Soo sheeg</b>, dooro waxaad aragto, xaqiiji goobta.",
+  ob_li3:"<b>Xaqiiji ama saxi</b> kuwa kale adigoo isticmaalaya “Weli halkan / Ma joogo” si khariidaddu u sii saxsanaato.",
+  ob_rules:"<b>Si mas’uuliyad leh u soo sheeg.</b> Kaliya wadaag waxa meel fagaare ah ka dhacaya. Waligaa ha dhejin magac, weji, taarik gaari ama cinwaan guri cidna. Hanjabaad ha samayn, waligaana ha faragelin booliska. Warbixinnada lama xaqiijin oo waxay dhacaan 24 saac kadib — isticmaal garaadkaaga.",
+  ob_start:"Bilow", ob_rights:"Ogow xuquuqdaada →",
+  about_title:"Ku saabsan qalabkan", about_sub:"Khariidad wacyigelin bulsho oo lagu wadaago indho-indhayn hawsha socdaalka ee meel fagaare ah. Qarsoodi iyo bulsho-ururin.",
+  kyr_title:"Ogow xuquuqdaada",
+  kyr_li1:"Waxaad xaq u leedahay inaad aamusto. Uma baahnid inaad ka jawaabto su'aalaha ku saabsan meesha aad ku dhalatay ama xaaladaada socdaalka.",
+  kyr_li2:"Uma baahnid inaad albaabka furto ilaa wakiilladu ay ku soo bandhigaan amar <b>uu garsoore saxiixay</b>. Amarka maamul ee ICE kuuma ogola gelitaan la'aan ogolaansho.",
+  kyr_li3:"Waxaad xaq u leedahay inaad la hadasho qareen. Ha saxiixin wax aanad fahmin.",
+  kyr_li4:"Waxaad duubi kartaa booliska meel fagaare ah.",
+  kyr_link_aclu:"ACLU: Xuquuqda muhaajiriinta →", kyr_link_ilrc:"Kaararka Cas ee ILRC →",
+  rules_title:"Xeerarka bulshada",
+  rules_li1:"Kaliya soo sheeg waxa aad <b>meel fagaare ah</b> ku aragto. Ku faahfaahi goobta iyo waqtiga.",
+  rules_li2:"<b>Waligaa</b> ha dhejin magac, weji, taarik gaari ama cinwaan guri qof — wakiillada iyo cid kasta midna.",
+  rules_li3:"Hanjabaad ma jirto, iyo wax kasta oo dhiirrigeliya is-hortaagid, hortaagid ama faragelinta booliska. Taasi waa khatar iyo sharci-darro.",
+  rules_li4:"Warbixinnada lama xaqiijin waxaana laga yaabaa inay khaldan yihiin. Isticmaal garaadkaaga.",
+  rules_li5:"Calaamadee wax kasta oo jebiya xeerarkan.",
+  acc_title:"Qoraal ku saabsan saxnaanta", acc_body:"Tani waa tijaabo kaydisa xogta kaydka wadaagga ah ee browserkaaga. Wadaagista indho-indhaynta hawsha booliska ee meel fagaare ah guud ahaan waa hadal la ilaaliyo Mareykanka — isticmaalkeeda si loo hortaago ama loo dhibo cidna maaha, waana ka soo horjeeda xeerarkan.",
+  btn_gotit:"Waan fahmay",
+  opt_nationwide:"Qaranka oo dhan", opt_city:"Magaalo", opt_allcities:"Magaalooyinka oo dhan",
+  drawer_settings:"Dejinta", lang_label:"Luqad",
+  tr_reports:"Warbixinno", tr_states_active:"Gobollada firfircoon", tr_cities_active:"Magaalooyinka firfircoon",
+  tr_h_state:"Hawsha ugu badan gobolka", tr_h_cities:"Magaalooyinka ugu sarreeya", tr_h_cat:"Qaybaha",
+  tr_share:"Wadaag", tr_no_state:"Weli ma jiraan xog gobol.", tr_no_city:"Weli ma jiraan xog magaalo.",
+  tr_note:"Bulshada ayaa soo sheegtay oo lama xaqiijin. Tiradu waxay ka tarjumaysaa warbixinnada la gudbiyey muddada la doortay.",
+  tr_empty_title:"Hawl ma jirto muddadan", tr_empty_body:"Markay warbixinnadu soo gaaraan, gobollada, magaalooyinka iyo qaybaha ugu firfircoon ayaa halkan ka soo muuqan doona.",
+  st_reports:"warbixinno", st_no:"Warbixinno ma jiraan", st_window:"6 saac ee la soo dhaafay", word_nationwide:"qaranka oo dhan", word_sample:"(tusaale)",
+  type_ice_check:"Kantarool ICE", type_ice_patrol:"Gaari ICE", type_ice_foot:"Saraakiil lug ah", type_ice_raid:"Xajis / weerar",
+  type_traffic:"Taraafik", type_police:"Booliis", type_crash:"Shil", type_hazard:"Khatar", type_closure:"Wado xiran",
+  type_blocked:"Marin xiran", type_weather:"Cimilo xun", type_gas:"Qiimaha shidaalka", type_roadside:"Caawimo waddo", type_other:"Goob / kale"
+ },
+ ar:{
+  nav_map:"الخريطة", nav_board:"المنتدى", nav_trends:"الاتجاهات", status_loading:"جارٍ تحميل البلاغات…",
+  chip_1h:"آخر ساعة", chip_6h:"آخر ٦ ساعات", chip_24h:"آخر ٢٤ ساعة",
+  empty_title:"لا توجد بلاغات حديثة", empty_body:"لا شيء مُبلَّغ عنه في هذه الفترة. اضغط <b>إبلاغ</b> إذا رأيت نشاطًا لإنفاذ قوانين الهجرة في مكان عام.",
+  dyn_empty:"لا شيء مُبلَّغ عنه في <b>{area}</b> خلال هذه الفترة. اضغط <b>إبلاغ</b> إذا رأيت نشاطًا لإنفاذ قوانين الهجرة في مكان عام.",
+  place_tap:"📍 <b>اضغط على الخريطة</b> حيث رأيت النشاط — أو استخدم موقعك الحالي.",
+  btn_useloc:"استخدام موقعي", btn_cancel:"إلغاء", btn_report:"إبلاغ", locating:"جارٍ تحديد الموقع…",
+  bf_all:"في كل مكان", bf_area:"هذه المنطقة", ph_name:"الاسم (اختياري)", ph_msg:"شارك تحديثًا مع المجتمع…",
+  board_empty_title:"لا توجد رسائل بعد", board_empty_body:"كن أول من يشارك تحديثًا أو موردًا أو تنبيهًا مع المجتمع.",
+  anonymous:"مجهول", flag:"إبلاغ",
+  tw_24h:"٢٤ ساعة", tw_7d:"٧ أيام", tw_30d:"٣٠ يومًا", tw_all:"كل الوقت",
+  rpt_q:"ماذا ترى؟", rpt_sub:"أبلغ عن النشاط العام فقط. لا تُدرج أسماء أو وجوهًا أو لوحات سيارات أو عناوين منازل لأي شخص.",
+  rpt_back:"‹ اختر نوعًا آخر", loc_getting:"جارٍ تحديد موقعك…", loc_set:"📍 تم تحديد الموقع",
+  loc_nogps:"لا يوجد GPS — يُستخدم مركز الخريطة. اضغط على الخريطة لتحديد المكان بدقة.",
+  loc_failgps:"تعذّر الحصول على GPS — يُستخدم مركز الخريطة. اضغط على الخريطة لتحديد المكان بدقة.",
+  btn_useloc2:"📍 استخدام موقعي", btn_tapmap:"اضغط على الخريطة بدلاً من ذلك", lbl_note:"ملاحظة (اختياري)",
+  ph_note:"مثال: سيارتان دفع رباعي بلا علامات قرب محطة الوقود",
+  priv_note:"مجهول. لا حساب ولا تسجيل دخول ولا بيانات شخصية. يُقرَّب موقعك الدقيق قبل مشاركته.",
+  pop_confirmed:"✓ مؤكَّد من المجتمع", pop_unconf:"⚠ غير مؤكَّد — تحقق قبل التصرف",
+  pop_stillhere:"✓ ما زال هنا", pop_nothere:"✕ لم يعد موجودًا", pop_sample:"عيّنة",
+  t_confirmed:"شكرًا — تم تأكيد أنه ما زال هنا", t_added:"تمت إضافة البلاغ — شكرًا",
+  t_unreachable:"تعذّر الوصول إلى الخادم — حُفِظ على الجهاز", t_already_flag:"تم الإبلاغ مسبقًا",
+  t_flagged:"تم وضع علامة للمراجعة", t_msg_hidden:"تم إخفاء الرسالة — شكرًا",
+  t_loc_unavail_map:"الموقع غير متاح — اضغط على الخريطة", t_loc_fail_map:"تعذّر الحصول على الموقع — اضغط على الخريطة",
+  t_loc_unavail:"الموقع غير متاح", t_finding_area:"جارٍ البحث عن منطقتك…", t_loc_fail:"تعذّر الحصول على موقعك",
+  t_summary_copied:"تم نسخ الملخص", t_link_copied:"تم نسخ الرابط",
+  tnow:"الآن", tmin:"قبل {n} دقيقة", thr:"قبل {n} ساعة", tday:"قبل {n} يوم",
+  ob_sub:"خريطة مجتمعية لمشاركة ما تراه في الأماكن العامة — كي يبقى الجيران على اطلاع ويعتني بعضهم ببعض.",
+  ob_li1:"<b>شاهد النشاط</b> بالقرب منك على الخريطة المباشرة، والأنماط عبر الوقت ضمن الاتجاهات.",
+  ob_li2:"<b>أبلغ</b> عمّا تشهده في مكان عام — اضغط <b>+ إبلاغ</b>، اختر ما تراه، وأكّد المكان.",
+  ob_li3:"<b>أكّد أو صحّح</b> بلاغات الآخرين بـ «ما زال هنا / لم يعد موجودًا» لتبقى الخريطة دقيقة.",
+  ob_rules:"<b>أبلغ بمسؤولية.</b> شارك فقط ما يحدث في الأماكن العامة. لا تنشر أبدًا اسم أحد أو وجهه أو لوحة سيارته أو عنوان منزله. لا تهديدات ولا تتدخّل أبدًا مع جهات إنفاذ القانون. البلاغات غير مؤكَّدة وتنتهي بعد ٢٤ ساعة — استخدم حكمك الخاص.",
+  ob_start:"ابدأ", ob_rights:"اعرف حقوقك ←",
+  about_title:"حول هذه الأداة", about_sub:"خريطة توعية مجتمعية لمشاركة ملاحظات عن نشاط إنفاذ قوانين الهجرة في الأماكن العامة. مجهولة وجماعية المصدر.",
+  kyr_title:"اعرف حقوقك",
+  kyr_li1:"لك الحق في التزام الصمت. لست مُلزَمًا بالإجابة عن أسئلة حول مكان ولادتك أو وضعك في الهجرة.",
+  kyr_li2:"لست مُلزَمًا بفتح بابك ما لم يُبرز العملاء أمرًا <b>موقَّعًا من قاضٍ</b>. أمر ICE الإداري لا يسمح بالدخول دون موافقة.",
+  kyr_li3:"لك الحق في التحدث إلى محامٍ. لا توقّع على أي شيء لا تفهمه.",
+  kyr_li4:"يمكنك تصوير جهات إنفاذ القانون في الأماكن العامة.",
+  kyr_link_aclu:"ACLU: حقوق المهاجرين ←", kyr_link_ilrc:"بطاقات ILRC الحمراء ←",
+  rules_title:"قواعد المجتمع",
+  rules_li1:"أبلغ فقط عمّا تراه في <b>الأماكن العامة</b>. كن دقيقًا في المكان والوقت.",
+  rules_li2:"<b>لا تنشر أبدًا</b> اسم شخص أو وجهه أو لوحة سيارته أو عنوان منزله — لا العملاء ولا أي أحد.",
+  rules_li3:"لا تهديدات، ولا شيء يشجّع على مواجهة جهات إنفاذ القانون أو إعاقتها أو التدخّل معها. هذا خطير وغير قانوني.",
+  rules_li4:"البلاغات غير مؤكَّدة وقد تكون خاطئة. استخدم حكمك الخاص.",
+  rules_li5:"ضع علامة على أي شيء يخالف هذه القواعد.",
+  acc_title:"ملاحظة حول الدقة", acc_body:"هذا نموذج أولي يخزّن البيانات في التخزين المشترك لمتصفحك. مشاركة ملاحظات عن نشاط إنفاذ القانون في الأماكن العامة تُعدّ عادةً تعبيرًا محميًا في الولايات المتحدة — أما استخدامها لإعاقة أو مضايقة أي شخص فليس كذلك، وهو مخالف لهذه القواعد.",
+  btn_gotit:"حسنًا",
+  opt_nationwide:"على مستوى البلاد", opt_city:"المدينة", opt_allcities:"كل المدن",
+  drawer_settings:"الإعدادات", lang_label:"اللغة",
+  tr_reports:"بلاغات", tr_states_active:"ولايات نشطة", tr_cities_active:"مدن نشطة",
+  tr_h_state:"أكثر نشاط حسب الولاية", tr_h_cities:"أبرز المدن", tr_h_cat:"حسب الفئة",
+  tr_share:"مشاركة", tr_no_state:"لا توجد بيانات ولايات بعد.", tr_no_city:"لا توجد بيانات مدن بعد.",
+  tr_note:"مُبلَّغ من المجتمع وغير مؤكَّد. تعكس الأعداد البلاغات المُرسَلة في الفترة المحددة.",
+  tr_empty_title:"لا نشاط في هذه الفترة", tr_empty_body:"مع ورود البلاغات، ستظهر هنا أكثر الولايات والمدن والفئات نشاطًا.",
+  st_reports:"بلاغات", st_no:"لا بلاغات", st_window:"آخر ٦ ساعات", word_nationwide:"على مستوى البلاد", word_sample:"(عيّنة)",
+  type_ice_check:"حاجز تفتيش ICE", type_ice_patrol:"مركبة ICE", type_ice_foot:"عملاء على الأقدام", type_ice_raid:"احتجاز / مداهمة",
+  type_traffic:"حركة المرور", type_police:"شرطة", type_crash:"حادث", type_hazard:"خطر", type_closure:"إغلاق طريق",
+  type_blocked:"مسار مسدود", type_weather:"طقس سيئ", type_gas:"أسعار الوقود", type_roadside:"مساعدة على الطريق", type_other:"مكان / آخر"
+ }
+};
+const I18N_EXTRA = {
+ en:{ area_yours:"your area", ls_latest:"Latest in {area}:", loc_using:"📍 Using your current location", loc_setmap:"📍 Location set from map", share_title:"Community Watch trends", share_text:"Community Watch — most reported activity ({label}): {top}. {n} reports total." },
+ es:{ area_yours:"tu zona", ls_latest:"Lo más reciente en {area}:", loc_using:"📍 Usando tu ubicación actual", loc_setmap:"📍 Ubicación fijada en el mapa", share_title:"Tendencias de Community Watch", share_text:"Community Watch — actividad más reportada ({label}): {top}. {n} reportes en total." },
+ pt:{ area_yours:"sua área", ls_latest:"Mais recente em {area}:", loc_using:"📍 Usando sua localização atual", loc_setmap:"📍 Localização definida no mapa", share_title:"Tendências do Community Watch", share_text:"Community Watch — atividade mais relatada ({label}): {top}. {n} relatos no total." },
+ fr:{ area_yours:"votre zone", ls_latest:"Dernier à {area} :", loc_using:"📍 Position actuelle utilisée", loc_setmap:"📍 Position définie sur la carte", share_title:"Tendances de Community Watch", share_text:"Community Watch — activité la plus signalée ({label}) : {top}. {n} signalements au total." },
+ so:{ area_yours:"aagaaga", ls_latest:"Kuwa ugu dambeeyay ee {area}:", loc_using:"📍 La isticmaalayo goobtaada hadda", loc_setmap:"📍 Goobta waxaa laga dejiyey khariidadda", share_title:"Isbeddellada Community Watch", share_text:"Community Watch — hawsha ugu badan ee la soo sheegay ({label}): {top}. Wadarta {n} warbixin." },
+ ar:{ area_yours:"منطقتك", ls_latest:"آخر ما في {area}:", loc_using:"📍 يُستخدم موقعك الحالي", loc_setmap:"📍 تم تحديد الموقع من الخريطة", share_title:"اتجاهات Community Watch", share_text:"Community Watch — أكثر نشاط مُبلَّغ عنه ({label}): {top}. الإجمالي {n} بلاغًا." }
+};
+for(const L in I18N_EXTRA) Object.assign(I18N[L], I18N_EXTRA[L]);
+function curLang(){ return SUPPORTED_LANGS.includes(settings.lang) ? settings.lang : "en"; }
+function tr(key, vars){
+  const L = curLang();
+  let s = (I18N[L] && I18N[L][key]) || I18N.en[key] || key;
+  if(vars) for(const k in vars) s = s.replace(new RegExp("\\{"+k+"\\}","g"), vars[k]);
+  return s;
+}
+function typeLabel(k){ return tr("type_"+k); }
+function applyLang(){
+  const L = curLang();
+  document.documentElement.lang = L;
+  document.documentElement.dir = RTL_LANGS.includes(L) ? "rtl" : "ltr";
+  document.querySelectorAll("[data-i18n]").forEach(el=>{ el.textContent = tr(el.getAttribute("data-i18n")); });
+  document.querySelectorAll("[data-i18n-html]").forEach(el=>{ el.innerHTML = tr(el.getAttribute("data-i18n-html")); });
+  document.querySelectorAll("[data-i18n-ph]").forEach(el=>{ el.placeholder = tr(el.getAttribute("data-i18n-ph")); });
+  document.querySelectorAll("[data-i18n-aria]").forEach(el=>{ el.setAttribute("aria-label", tr(el.getAttribute("data-i18n-aria"))); });
+  // geo select default option labels
+  const ss=$("#stateSel"); if(ss&&ss.options.length) ss.options[0].text=tr("opt_nationwide");
+  const cs=$("#citySel"); if(cs&&cs.options.length) cs.options[0].text = geo&&geo.state ? tr("opt_allcities") : tr("opt_city");
+  // re-render dynamic content
+  try{ buildTypeGrid(); }catch(e){}
+  try{ renderMarkers(); }catch(e){}
+  try{ renderBoard(); }catch(e){}
+  try{ updateStatus(); }catch(e){}
+  try{ if($("#trendsView").classList.contains("active")) renderTrends(); }catch(e){}
+  const bf=$("#bfArea"); if(bf && !(geo&&(geo.city||geo.state))) bf.textContent=tr("bf_area");
+  document.querySelectorAll("#langSeg [data-lang]").forEach(b=>b.classList.toggle("active", b.dataset.lang===L));
+}
+let map, markerLayer;
+const myFlags = new Set();       // session-only, avoid double counting locally
+
+/* ============ Utils ============ */
+const $ = s => document.querySelector(s);
+const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const round = n => Math.round(n*1000)/1000;  // ~100m privacy rounding
+function timeAgo(ts){
+  const s = Math.floor((Date.now()-ts)/1000);
+  if(s<60) return tr("tnow");
+  const m=Math.floor(s/60); if(m<60) return tr("tmin",{n:m});
+  const h=Math.floor(m/60); if(h<24) return tr("thr",{n:h});
+  return tr("tday",{n:Math.floor(h/24)});
+}
+function toast(msg){ const t=$("#toast"); t.textContent=msg; t.classList.add("show");
+  clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove("show"),2200); }
+const visible = r => !(r.flags>=FLAG_THRESHOLD);
+
+/* ============ Map ============ */
+function initMap(){
+  map = L.map("map",{zoomControl:false,attributionControl:true}).setView(US_CENTER, US_ZOOM);
+  // Local vector base — always renders, even where external tiles are blocked
+  const LocalGrid = L.GridLayer.extend({
+    createTile:function(coords){
+      const t=document.createElement("canvas"); const s=this.getTileSize();
+      t.width=s.x; t.height=s.y; const x=t.getContext("2d");
+      x.fillStyle="#eaede7"; x.fillRect(0,0,s.x,s.y);
+      x.strokeStyle="#dbe0d8"; x.lineWidth=1;
+      const step=s.x/4;
+      for(let i=0;i<=4;i++){
+        x.beginPath(); x.moveTo(i*step,0); x.lineTo(i*step,s.y); x.stroke();
+        x.beginPath(); x.moveTo(0,i*step); x.lineTo(s.x,i*step); x.stroke();
+      }
+      return t;
+    }
+  });
+  new LocalGrid({maxZoom:19}).addTo(map);
+  // Real street tiles on top — Esri's server tends to load where OSM's is blocked
+  streetLayer = L.tileLayer(TILE_URL,{
+    attribution:'Tiles &copy; Esri', maxZoom:19, crossOrigin:true,
+    errorTileUrl:"data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="
+  });
+  streetLayer.addTo(map);
+  L.control.zoom({position:"bottomleft"}).addTo(map);
+  markerLayer = L.layerGroup().addTo(map);
+  map.on("click", e=>{ if(placing){ stopPlacing(); setLoc([round(e.latlng.lat), round(e.latlng.lng)], tr("loc_setmap")); reopenConfirm(); } });
+  setTimeout(()=>map.invalidateSize(),0);
+}
+function ageState(ts){
+  const h=(Date.now()-ts)/3.6e6;
+  if(h<1) return {cls:"live", op:1};
+  if(h<6) return {cls:"", op:.95};
+  if(h<24) return {cls:"", op:.55};
+  return {cls:"", op:.3};
+}
+function renderMarkers(){
+  if(!map || !markerLayer) return;
+  markerLayer.clearLayers();
+  const cutoff = Date.now()-filterWindow*3.6e6;
+  let shown = allReports().filter(r=>visible(r) && r.ts>=cutoff);
+  if(geo.city) shown = shown.filter(r=>r.state===geo.state && r.city===geo.city);
+  else if(geo.state) shown = shown.filter(r=>r.state===geo.state);
+  if(settings.mapLayer && settings.mapLayer!=="all")
+    shown = shown.filter(r=>(TYPES[r.type]||{}).group===settings.mapLayer);
+  shown.forEach(r=>{
+    const t=TYPES[r.type]||TYPES.other; const a=ageState(r.ts); const conf=isCorroborated(r);
+    const html=`<div class="mk ${a.cls} ${conf?'':'unconf'}" role="img" aria-label="${typeLabel(r.type)}, ${conf?tr('pop_confirmed'):tr('pop_unconf')}" style="background:${t.hex};color:${t.hex};opacity:${a.op}"><span>${t.icon}</span></div>`;
+    const icon=L.divIcon({html, className:"", iconSize:[26,26], iconAnchor:[13,24], popupAnchor:[0,-22]});
+    const m=L.marker([r.lat,r.lng],{icon}).addTo(markerLayer);
+    m.bindPopup(popupHTML(r));
+    m.on("popupopen",()=>{
+      const fl=document.querySelector(`[data-flag="${r.id}"]`); if(fl) fl.onclick=()=>flagReport(r.id);
+      const yes=document.querySelector(`[data-yes="${r.id}"]`); if(yes) yes.onclick=()=>confirmReport(r.id);
+      const no=document.querySelector(`[data-no="${r.id}"]`); if(no) no.onclick=()=>flagReport(r.id);
+    });
+  });
+  if(!shown.length) updateEmptyText();
+  $("#mapEmpty").style.display = shown.length ? "none" : "flex";
+  const badge=$("#mapBadge"); if(shown.length){badge.style.display="grid";badge.textContent=shown.length;}
+  else badge.style.display="none";
+  updateLatestStrip(shown);
+}
+function areaLabel(){ return geo.city ? geo.city : geo.state ? STATES[geo.state].n : tr("area_yours"); }
+function updateEmptyText(){
+  const p=document.querySelector("#mapEmpty p");
+  if(p) p.innerHTML=tr("dyn_empty",{area:areaLabel()});
+}
+function updateLatestStrip(shown){
+  const strip=$("#latestStrip");
+  if(!geo.state || !shown.length){ strip.classList.remove("show"); return; }
+  const latest=shown.reduce((a,b)=>a.ts>b.ts?a:b);
+  const t=TYPES[latest.type]||TYPES.other;
+  strip.innerHTML=`<span class="ls-dot" style="background:${t.hex}"></span>
+    <span>${tr("ls_latest",{area:"<b>"+areaLabel()+"</b>"})} ${typeLabel(latest.type)}</span>
+    <span class="ls-time">${timeAgo(latest.ts)}</span>`;
+  strip.classList.add("show");
+}
+function popupHTML(r){
+  const t=TYPES[r.type]||TYPES.other;
+  const badge = r.isDemo ? ` <span class="pop-sample">${tr('pop_sample')}</span>` : "";
+  const confirms = r.confirms||0;
+  const conf = isCorroborated(r);
+  const status = r.isDemo ? "" : `<div class="pop-conf ${conf?'ok':'warn'}">${conf?tr('pop_confirmed'):tr('pop_unconf')}</div>`;
+  return `<div class="pop-type"><span class="pop-dot" style="background:${t.hex}"></span>${typeLabel(r.type)}${badge}</div>
+    ${r.note?`<p class="pop-note">${esc(r.note)}</p>`:""}
+    ${status}
+    <div class="pop-meta"><span>${timeAgo(r.ts)}</span>
+      ${r.isDemo?"":`<span class="pop-flag" data-flag="${r.id}" role="button">${tr('flag')}</span>`}</div>
+    <div class="pop-checkin">
+      <button class="ci ci-yes" data-yes="${r.id}">${tr('pop_stillhere')} ${confirms?` · ${confirms}`:""}</button>
+      <button class="ci ci-no" data-no="${r.id}">${tr('pop_nothere')}</button>
+    </div>`;
+}
+function esc(s){return (s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
+async function confirmReport(id){
+  const r = reports.find(x=>x.id===id) || demoReports.find(x=>x.id===id);
+  if(!r) return;
+  r.confirms=(r.confirms||0)+1;
+  if(!r.isDemo){
+    if(USE_BACKEND){ try{ await apiPost("/api/confirm",{kind:"report",id}); await refresh(); }catch(e){ await Store.save("cw_reports",reports); } }
+    else { await Store.save("cw_reports",reports); }
+  }
+  map.closePopup(); renderMarkers(); toast(tr("t_confirmed"));
+}
+
+/* ============ Report flow (Waze-style: pick type, then auto-locate) ============ */
+function startPlacing(){
+  placing=true; $("#placeBanner").classList.add("show"); $("#reportFab").style.display="none";
+  map.getContainer().style.cursor="crosshair";
+}
+function stopPlacing(){
+  placing=false; $("#placeBanner").classList.remove("show"); $("#reportFab").style.display="flex";
+  map.getContainer().style.cursor="";
+}
+function openReport(){
+  pendingType=null; pendingCoord=null;
+  $("#reportNote").value=""; $("#noteCount").textContent="0";
+  $("#submitReport").disabled=true;
+  buildTypeGrid();
+  $("#stepType").classList.remove("hide");
+  $("#stepConfirm").classList.add("hide");
+  $("#reportScrim").classList.add("show");
+}
+function pickType(k){
+  pendingType=k;
+  const t=TYPES[k]||TYPES.other;
+  $("#confirmTitle").textContent=typeLabel(pendingType||t.key||"");
+  $("#stepType").classList.add("hide");
+  $("#stepConfirm").classList.remove("hide");
+  // Default to the current map center so you can always submit; then try to upgrade to GPS.
+  const c=map.getCenter(); setLoc([round(c.lat),round(c.lng)], "Using map center — tap map to adjust");
+  autoLocate();
+}
+function updateSubmit(){ $("#submitReport").disabled = !(pendingType && pendingCoord); }
+function setLoc(coord, label){
+  pendingCoord=coord;
+  const s=$("#locStatus"); s.classList.remove("warn"); s.textContent=label||tr("loc_set");
+  updateSubmit();
+}
+function autoLocate(){
+  const s=$("#locStatus"); s.classList.remove("warn"); s.textContent=tr("loc_getting");
+  if(!navigator.geolocation){ s.classList.add("warn"); s.textContent=tr("loc_nogps"); return; }
+  navigator.geolocation.getCurrentPosition(
+    p=>setLoc([round(p.coords.latitude), round(p.coords.longitude)], tr("loc_using")),
+    ()=>{ s.classList.add("warn"); s.textContent=tr("loc_failgps"); },
+    {enableHighAccuracy:true, timeout:8000});
+}
+function tapMapForReport(){
+  $("#reportScrim").classList.remove("show");
+  startPlacing();
+}
+function reopenConfirm(){
+  $("#stepType").classList.add("hide");
+  $("#stepConfirm").classList.remove("hide");
+  $("#reportScrim").classList.add("show");
+}
+function buildTypeGrid(){
+  const g=$("#typeGrid"); g.innerHTML="";
+  const grid=document.createElement("div"); grid.className="type-grid";
+  Object.entries(TYPES).forEach(([k,t])=>{
+    const b=document.createElement("button");
+    b.className="type-opt"; b.setAttribute("aria-pressed","false");
+    b.innerHTML=`<span class="type-ico">${t.icon}</span><span class="type-lbl">${typeLabel(k)}</span>`;
+    b.onclick=()=>pickType(k);
+    grid.appendChild(b);
+  });
+  g.appendChild(grid);
+}
+async function submitReport(){
+  if(!pendingType||!pendingCoord) return;
+  const near=nearestCity(pendingCoord[0],pendingCoord[1])||{};
+  const r={id:uid(), type:pendingType, lat:pendingCoord[0], lng:pendingCoord[1],
+    note:$("#reportNote").value.trim().slice(0,160), ts:Date.now(), flags:0,
+    state:near.state||null, city:near.city||null};
+  $("#reportScrim").classList.remove("show");
+  if(USE_BACKEND){
+    try{ await apiPost("/api/reports", r); await refresh(); }
+    catch(e){ toast(tr("t_unreachable")); reports.unshift(r); await Store.save("cw_reports",reports); renderMarkers(); }
+  } else {
+    reports.unshift(r); await Store.save("cw_reports", reports); renderMarkers();
+  }
+  map.setView([r.lat,r.lng], Math.max(map.getZoom(),14));
+  if(settings.soundOnReport) beep();
+  toast(tr("t_added"));
+}
+async function flagReport(id){
+  if(myFlags.has("r"+id)){ toast(tr("t_already_flag")); return; }
+  myFlags.add("r"+id);
+  if(USE_BACKEND){
+    try{ await apiPost("/api/flag",{kind:"report",id}); map.closePopup(); await refresh(); toast(tr("t_flagged")); return; }
+    catch(e){ /* fall back to local */ }
+  }
+  const r=reports.find(x=>x.id===id); if(!r) return;
+  r.flags=(r.flags||0)+1;
+  await Store.save("cw_reports", reports);
+  map.closePopup(); renderMarkers();
+  toast(r.flags>=FLAG_THRESHOLD ? "Report hidden — thanks for flagging" : "Flagged for review");
+}
+
+/* ============ Board ============ */
+function renderBoard(){
+  const wrap=$("#boardScroll"); wrap.innerHTML="";
+  let shown=messages.filter(visible);
+  if(boardScope==="area" && geo.state){
+    shown = shown.filter(m=> geo.city ? (m.state===geo.state && m.city===geo.city) : m.state===geo.state);
+  }
+  if(!shown.length){
+    wrap.innerHTML=`<div class="empty board-empty">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4L3 21l1.1-3.9A8.4 8.4 0 1 1 21 11.5z"/></svg>
+      <h3>${tr("board_empty_title")}</h3><p>${tr("board_empty_body")}</p></div>`;
+  } else {
+    shown.forEach(m=>{
+      const d=document.createElement("div"); d.className="msg";
+      const who = m.name ? `<span class="msg-who">${esc(m.name)}</span>` : `<span class="msg-who anon">${tr("anonymous")}</span>`;
+      d.innerHTML=`<div class="msg-head">${who}<span class="msg-time">${timeAgo(m.ts)}</span></div>
+        <div class="msg-body">${esc(m.body)}</div>
+        <div class="msg-foot"><button class="msg-flag" data-mflag="${m.id}">Flag</button></div>`;
+      d.querySelector("[data-mflag]").onclick=()=>flagMessage(m.id);
+      wrap.appendChild(d);
+    });
+  }
+  const badge=$("#boardBadge"); if(shown.length){badge.style.display="grid";badge.textContent=shown.length;}
+  else badge.style.display="none";
+}
+async function postMessage(){
+  const body=$("#compText").value.trim(); if(!body) return;
+  const name=$("#compName").value.trim().slice(0,20);
+  const m={id:uid(), name, body:body.slice(0,500), ts:Date.now(), flags:0,
+    state:geo.state||null, city:geo.city||null};
+  $("#compText").value=""; $("#compText").style.height="auto"; $("#compSend").disabled=true;
+  if(USE_BACKEND){
+    try{ await apiPost("/api/messages", m); await refresh(); }
+    catch(e){ toast(tr("t_unreachable")); messages.unshift(m); await Store.save("cw_messages",messages); renderBoard(); }
+  } else {
+    messages.unshift(m); await Store.save("cw_messages", messages); renderBoard();
+  }
+  $("#boardScroll").scrollTop=0;
+}
+async function flagMessage(id){
+  if(myFlags.has("m"+id)){ toast(tr("t_already_flag")); return; }
+  myFlags.add("m"+id);
+  if(USE_BACKEND){
+    try{ await apiPost("/api/flag",{kind:"message",id}); await refresh(); toast(tr("t_flagged")); return; }
+    catch(e){ /* fall back to local */ }
+  }
+  const m=messages.find(x=>x.id===id); if(!m) return;
+  m.flags=(m.flags||0)+1;
+  await Store.save("cw_messages", messages); renderBoard();
+  toast(m.flags>=FLAG_THRESHOLD ? tr("t_msg_hidden") : tr("t_flagged"));
+}
+
+/* ============ Status + live refresh ============ */
+function updateStatus(){
+  let pool=allReports().filter(r=>visible(r) && r.ts>=Date.now()-6*3.6e6);
+  if(geo.city) pool=pool.filter(r=>r.state===geo.state && r.city===geo.city);
+  else if(geo.state) pool=pool.filter(r=>r.state===geo.state);
+  const where = geo.city ? geo.city : geo.state ? STATES[geo.state].n : tr("word_nationwide");
+  $("#statusline").innerHTML = pool.length
+    ? `${pool.length} ${tr("st_reports")}${usingDemos()?" "+tr("word_sample"):""} · ${where} · ${tr("st_window")}`
+    : `${tr("st_no")} · ${where} · ${tr("st_window")}`;
+}
+function afterGeoChange(){
+  const bf=$("#bfArea");
+  if(bf) bf.textContent = geo.city ? geo.city : geo.state ? STATES[geo.state].n : tr("bf_area");
+  renderMarkers(); updateStatus(); renderBoard();
+  setTimeout(()=>map.invalidateSize(),50);
+}
+async function refresh(){
+  if(USE_BACKEND){
+    try{
+      const d=await apiGet("/api/data");
+      reports=d.reports||[]; messages=d.messages||[];
+      reports.forEach(rr=>{ if(!rr.state){ const n=nearestCity(rr.lat,rr.lng); if(n){ rr.state=n.state; rr.city=n.city; } } });
+      renderMarkers(); renderBoard(); updateStatus(); checkNotifications(); return;
+    }catch(e){ /* backend unreachable (e.g. in-app preview) — fall back to local */ }
+  }
+  const [r,m] = await Promise.all([Store.load("cw_reports",[]), Store.load("cw_messages",[])]);
+  reports=r||[]; messages=m||[];
+  reports.forEach(rr=>{ if(!rr.state){ const n=nearestCity(rr.lat,rr.lng); if(n){ rr.state=n.state; rr.city=n.city; } } });
+  renderMarkers(); renderBoard(); updateStatus(); checkNotifications();
+}
+
+let trendsWindow="24h";
+function trendsCutoff(w){ return Date.now() - ({ "24h":864e5,"7d":6048e5,"30d":2592e6,"all":Infinity }[w]||864e5); }
+function localTrends(w){
+  const cutoff=trendsCutoff(w);
+  const rs=allReports().filter(r=>visible(r) && r.ts>=cutoff);
+  const tally=key=>{ const m={}; rs.forEach(r=>{ const k=r[key]||"—"; m[k]=(m[k]||0)+1; });
+    return Object.entries(m).map(([k,v])=>({key:k,count:v})).sort((a,b)=>b.count-a.count); };
+  return {window:w, total:rs.length, byState:tally("state"), byCity:tally("city"), byType:tally("type")};
+}
+async function renderTrends(){
+  let d=null;
+  if(USE_BACKEND){ try{ d=await apiGet("/api/trends?window="+trendsWindow); }catch(e){} }
+  if(!d) d=localTrends(trendsWindow);
+  drawTrends(d);
+}
+function barRow(rank,label,count,max,color){
+  const pct=Math.max(6, Math.round(count/(max||1)*100));
+  return `<div class="bar-row"><span class="bar-rank">${rank}</span>
+    <span class="bar-label">${label}</span>
+    <span class="bar-track"><span class="bar-fill" style="width:${pct}%;background:${color||'var(--ink)'}"></span></span>
+    <span class="bar-val">${count}</span></div>`;
+}
+function drawTrends(d){
+  const wrap=$("#trendsBody");
+  if(!d.total){
+    wrap.innerHTML=`<div class="empty board-empty">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+      <h3>${tr("tr_empty_title")}</h3><p>${tr("tr_empty_body")}</p></div>`;
+    return;
+  }
+  const sampleTag = usingDemos() ? " "+tr("word_sample") : "";
+  const states=d.byState.filter(x=>x.key!=="—").slice(0,8);
+  const cities=d.byCity.filter(x=>x.key!=="—").slice(0,8);
+  const types=d.byType.slice(0,10);
+  const maxS=states[0]?.count||1, maxC=cities[0]?.count||1, maxT=types[0]?.count||1;
+  const stName=k=>(STATES[k]&&STATES[k].n)||k;
+  const tyLabel=k=>TYPES[k]?`${TYPES[k].icon} ${typeLabel(k)}`:k;
+  const tyColor=k=>TYPES[k]?TYPES[k].hex:"var(--ink)";
+  wrap.innerHTML=`
+    <div class="tr-summary">
+      <div class="tr-card"><div class="n">${d.total}</div><div class="l">${tr("tr_reports")}${sampleTag}</div></div>
+      <div class="tr-card"><div class="n">${states.length}</div><div class="l">${tr("tr_states_active")}</div></div>
+      <div class="tr-card"><div class="n">${cities.length}</div><div class="l">${tr("tr_cities_active")}</div></div>
+    </div>
+    <div class="tr-section">
+      <div class="tr-h"><h3>${tr("tr_h_state")}</h3><button class="tr-share" id="trShare">${tr("tr_share")}</button></div>
+      ${states.map((s,i)=>barRow(i+1,stName(s.key),s.count,maxS,"var(--signal)")).join("")||"<p class='tr-note'>"+tr("tr_no_state")+"</p>"}
+    </div>
+    <div class="tr-section">
+      <div class="tr-h"><h3>${tr("tr_h_cities")}</h3></div>
+      ${cities.map((s,i)=>barRow(i+1,s.key,s.count,maxC,"var(--calm)")).join("")||"<p class='tr-note'>"+tr("tr_no_city")+"</p>"}
+    </div>
+    <div class="tr-section">
+      <div class="tr-h"><h3>${tr("tr_h_cat")}</h3></div>
+      ${types.map((s,i)=>barRow(i+1,tyLabel(s.key),s.count,maxT,tyColor(s.key))).join("")}
+    </div>
+    <p class="tr-note">${tr("tr_note")}</p>`;
+  const sh=$("#trShare"); if(sh) sh.onclick=()=>shareTrends(d);
+}
+async function shareTrends(d){
+  const stName=k=>(STATES[k]&&STATES[k].n)||k;
+  const top=d.byState.filter(x=>x.key!=="—").slice(0,3).map(s=>`${stName(s.key)} (${s.count})`).join(", ");
+  const label={ "24h":tr("tw_24h"),"7d":tr("tw_7d"),"30d":tr("tw_30d"),"all":tr("tw_all") }[d.window]||d.window;
+  const text=tr("share_text",{label:label, top:(top||"—"), n:d.total});
+  try{ if(navigator.share){ await navigator.share({title:tr("share_title"), text, url:location.href}); }
+    else { await navigator.clipboard.writeText(text); toast(tr("t_summary_copied")); } }catch(e){}
+}
+
+/* ============ Nav ============ */
+function showView(which){
+  $("#mapView").classList.toggle("active", which==="map");
+  $("#boardView").classList.toggle("active", which==="board");
+  $("#trendsView").classList.toggle("active", which==="trends");
+  $("#navMap").classList.toggle("active", which==="map");
+  $("#navBoard").classList.toggle("active", which==="board");
+  $("#navTrends").classList.toggle("active", which==="trends");
+  if(which==="map" && map){ setTimeout(()=>map.invalidateSize(),60); }
+  if(which==="trends") renderTrends();
+}
+
+/* ============ Wire up ============ */
+function wire(){
+  // ----- Drawer / settings (bound first so the menu always works) -----
+  $("#menuBtn").onclick=openDrawer;
+  $("#drawerClose").onclick=closeDrawer;
+  $("#drawerScrim").onclick=e=>{ if(e.target===$("#drawerScrim")) closeDrawer(); };
+  $("#sdBack").onclick=closeDetail;
+  $("#sdClose").onclick=()=>{ closeDetail(); closeDrawer(); };
+  $("#reportFab").onclick=openReport;
+  $("#typeBack").onclick=()=>{ $("#stepConfirm").classList.add("hide"); $("#stepType").classList.remove("hide"); };
+  $("#useLocBtn2").onclick=autoLocate;
+  $("#tapMapBtn").onclick=tapMapForReport;
+  $("#cancelPlaceBtn").onclick=()=>{ stopPlacing(); reopenConfirm(); };
+  $("#useLocBtn").onclick=()=>{
+    if(!navigator.geolocation){ toast(tr("t_loc_unavail_map")); return; }
+    $("#useLocBtn").textContent=tr("locating");
+    navigator.geolocation.getCurrentPosition(p=>{
+      $("#useLocBtn").textContent=tr("btn_useloc"); stopPlacing();
+      setLoc([round(p.coords.latitude), round(p.coords.longitude)], "📍 Using your current location"); reopenConfirm();
+    },()=>{ $("#useLocBtn").textContent=tr("btn_useloc"); toast(tr("t_loc_fail_map")); },
+    {enableHighAccuracy:true,timeout:8000});
+  };
+  $("#submitReport").onclick=submitReport;
+  $("#reportNote").oninput=e=>$("#noteCount").textContent=e.target.value.length;
+
+  document.querySelectorAll(".chip").forEach(c=>c.onclick=()=>{
+    document.querySelectorAll(".chip").forEach(x=>x.setAttribute("aria-pressed","false"));
+    c.setAttribute("aria-pressed","true"); filterWindow=+c.dataset.window; renderMarkers();
+  });
+
+  const ct=$("#compText");
+  ct.oninput=()=>{ ct.style.height="auto"; ct.style.height=Math.min(ct.scrollHeight,120)+"px";
+    $("#compSend").disabled=!ct.value.trim(); };
+  $("#compSend").onclick=postMessage;
+
+  $("#navMap").onclick=()=>showView("map");
+  $("#navBoard").onclick=()=>showView("board");
+  $("#navTrends").onclick=()=>showView("trends");
+  document.querySelectorAll("[data-twin]").forEach(c=>c.onclick=()=>{
+    document.querySelectorAll("[data-twin]").forEach(x=>x.setAttribute("aria-pressed","false"));
+    c.setAttribute("aria-pressed","true"); trendsWindow=c.dataset.twin; renderTrends();
+  });
+
+  $("#aboutBtn").onclick=()=>$("#aboutScrim").classList.add("show");
+  $("#closeAbout").onclick=()=>$("#aboutScrim").classList.remove("show");
+  // ----- Geo selectors -----
+  const stateSel=$("#stateSel"), citySel=$("#citySel");
+  stateSel.innerHTML='<option value="">Nationwide</option>'+
+    Object.keys(STATES).sort((a,b)=>STATES[a].n.localeCompare(STATES[b].n))
+      .map(c=>`<option value="${c}">${STATES[c].n}</option>`).join("");
+  stateSel.onchange=()=>{
+    const sc=stateSel.value;
+    if(!sc){ geo={state:null,city:null}; citySel.innerHTML='<option value="">City</option>';
+      citySel.disabled=true; map.setView(US_CENTER, US_ZOOM); afterGeoChange(); return; }
+    geo={state:sc,city:null}; citySel.disabled=false;
+    citySel.innerHTML='<option value="">All cities</option>'+
+      STATES[sc].cities.map(ct=>`<option value="${ct[0]}">${ct[0]}</option>`).join("");
+    map.setView(STATES[sc].c, STATES[sc].z); afterGeoChange();
+  };
+  citySel.onchange=()=>{
+    const ct=citySel.value;
+    if(!ct){ geo.city=null; if(geo.state) map.setView(STATES[geo.state].c, STATES[geo.state].z); }
+    else { geo.city=ct; const f=STATES[geo.state].cities.find(x=>x[0]===ct); if(f) map.setView([f[1],f[2]],13); }
+    afterGeoChange();
+  };
+  $("#nearMeBtn").onclick=()=>{
+    if(!navigator.geolocation){ toast(tr("t_loc_unavail")); return; }
+    toast(tr("t_finding_area"));
+    navigator.geolocation.getCurrentPosition(p=>{
+      const n=nearestCity(p.coords.latitude,p.coords.longitude); if(!n) return;
+      stateSel.value=n.state; stateSel.onchange();
+      citySel.value=n.city; citySel.onchange();
+      map.setView([p.coords.latitude,p.coords.longitude],13);
+    },()=>toast(tr("t_loc_fail")),{enableHighAccuracy:true,timeout:8000});
+  };
+  // ----- Board scope -----
+  document.querySelectorAll(".bf-btn").forEach(b=>b.onclick=()=>{
+    document.querySelectorAll(".bf-btn").forEach(x=>x.classList.remove("active"));
+    b.classList.add("active"); boardScope=b.dataset.scope; renderBoard();
+  });
+
+  document.querySelectorAll(".scrim").forEach(s=>s.onclick=e=>{ if(e.target===s) s.classList.remove("show"); });
+}
+
+/* ============ Settings menu ============ */
+const MENU = [
+  {title:null, items:[
+    {id:"general",     label:"General",          icon:"⚙️", color:"#3FC7E0"},
+    {id:"mapdisplay",  label:"Map display",      icon:"🗺️", color:"#27AE60"},
+    {id:"voice",       label:"Voice and sound",  icon:"🔊", color:"#3FA7E0"}
+  ]},
+  {title:"Reports & alerts", items:[
+    {id:"alerts",      label:"Alerts and reports", icon:"📢", color:"#E8743B"},
+    {id:"notifications",label:"Notifications",   icon:"🔔", color:"#9B59B6"}
+  ]},
+  {title:"Privacy & info", items:[
+    {id:"privacy",     label:"Privacy",          icon:"🛡️", color:"#3FC7E0"},
+    {id:"about",       label:"About",            icon:"ℹ️", color:"#3FA7E0"},
+    {id:"editmap",     label:"How to report",    icon:"📖", color:"#F4B400"},
+    {id:"invite",      label:"Invite a friend",  icon:"💗", color:"#E84393"}
+  ]}
+];
+const MENU_FLAT={}; MENU.forEach(s=>s.items.forEach(i=>MENU_FLAT[i.id]=i));
+
+function toggleRow(key,name,desc){
+  return `<label class="set-row"><span><span class="set-name">${name}</span>${desc?`<span class="set-desc">${desc}</span>`:""}</span>
+    <span class="switch"><input type="checkbox" data-set="${key}" ${settings[key]?"checked":""}><span class="track"></span></span></label>`;
+}
+function stub(label,icon){
+  return `<div class="stub"><div class="stub-ico">${icon}</div><p><b>${label}</b><br>Part of the Waze-style layout — a placeholder in Community Watch for now.</p></div>`;
+}
+const DETAIL = {
+  general:()=>`<div class="set-block"><div class="set-row"><span class="set-name">${tr("lang_label")}</span></div></div>
+    <div class="seg seg-wrap" id="langSeg">
+      <button data-lang="en" class="${settings.lang==='en'?'active':''}">English</button>
+      <button data-lang="es" class="${settings.lang==='es'?'active':''}">Español</button>
+      <button data-lang="pt" class="${settings.lang==='pt'?'active':''}">Português</button>
+      <button data-lang="fr" class="${settings.lang==='fr'?'active':''}">Français</button>
+      <button data-lang="so" class="${settings.lang==='so'?'active':''}">Soomaali</button>
+      <button data-lang="ar" class="${settings.lang==='ar'?'active':''}">العربية</button>
+    </div>
+    <div class="set-text">Saved on this device. Switches the whole app instantly.</div>`,
+  mapdisplay:()=>`<div class="set-block">
+      ${toggleRow("showStreets","Show street map","Turn off to use the plain grid base.")}
+      ${toggleRow("bigMarkers","Larger markers","Easier to tap on small screens.")}
+    </div>`,
+  voice:()=>`<div class="set-block">
+      ${toggleRow("soundOnReport","Play a sound on new reports","A short chime when a report is added.")}
+    </div>`,
+  alerts:()=>`<p class="set-name" style="margin:0 0 11px">Show on map</p>
+    <div class="seg" id="layerSeg">
+      <button data-layer="all" class="${settings.mapLayer==='all'?'active':''}">All</button>
+      <button data-layer="safety" class="${settings.mapLayer==='safety'?'active':''}">Safety</button>
+      <button data-layer="road" class="${settings.mapLayer==='road'?'active':''}">Road</button>
+    </div>
+    <div class="set-text">Choose which reports appear: everything, community-safety only, or road &amp; travel only.</div>`,
+  notifications:()=>`
+    <div class="set-block">
+      ${toggleRow("notifyEnabled","Enable notifications","Get alerted when a new report matches your area.")}
+    </div>
+    <p class="field-label" style="margin-top:2px">Notify me about</p>
+    <div class="seg" id="scopeSeg">
+      <button data-scope2="city" class="${settings.notifyScope!=='radius'?'active':''}">My home city</button>
+      <button data-scope2="radius" class="${settings.notifyScope==='radius'?'active':''}">Near me</button>
+    </div>
+    <div id="homeBox" class="${settings.notifyScope!=='radius'?'':'hide'}">
+      <p class="field-label">Home area (alerts you even while browsing other places)</p>
+      <div class="geo-row" style="margin-bottom:16px">
+        <select class="geo-sel" id="homeState"></select>
+        <select class="geo-sel" id="homeCity"></select>
+      </div>
+    </div>
+    <div id="radiusBox" class="${settings.notifyScope==='radius'?'':'hide'}">
+      <p class="field-label">Within</p>
+      <div class="seg" id="radiusSeg">
+        ${[5,10,25,50].map(mi=>`<button data-mi="${mi}" class="${(+settings.notifyRadius||10)===mi?'active':''}">${mi} mi</button>`).join("")}
+      </div>
+      <div class="loc-status ${settings.notifyLat!=null?'':'warn'}" id="notifyLocStatus" style="margin-bottom:10px">${settings.notifyLat!=null?'📍 Your location is saved':'Set your location to use this option'}</div>
+      <button class="loc-btn" id="setNotifyLoc" style="width:100%;margin-bottom:16px">📍 Use my current location</button>
+    </div>
+    <div class="set-block">
+      ${toggleRow("notifySafetyOnly","Community-safety alerts only","Only ICE / enforcement reports — not traffic, gas, etc.")}
+    </div>
+    <p class="set-text">Alerts show while the app is open. Getting notified when the app is <b>closed</b> needs the app added to your home screen and the backend live — that's the next step after deploy.</p>`,
+  privacy:()=>`<div class="set-text">
+      <h5>You're anonymous here</h5>
+      <p>No account, no login, and no personal data collected.</p>
+      <p>When you drop a pin, the location is rounded to about 100 meters before it's shared — it points to an area, not a doorstep.</p>
+      <p>Reports and messages are community-submitted and unverified.</p>
+    </div>`,
+  account:()=>`<div class="stub"><div class="stub-ico">👤</div><p><b>No account needed.</b><br>Community Watch is fully anonymous — there's nothing to log in to.</p></div>`,
+  about:()=>`<div class="set-text">
+      <h5>Community Watch</h5>
+      <p>A community-awareness map for sharing observations of immigration enforcement and road activity in public.</p>
+      <h5>Know your rights</h5>
+      <p>You have the right to remain silent. You don't have to open your door unless agents show a warrant signed by a judge. You have the right to a lawyer.</p>
+      <p><a href="https://www.aclu.org/know-your-rights/immigrants-rights" target="_blank" rel="noopener" data-i18n="kyr_link_aclu">ACLU: Immigrants' rights →</a><br>
+      <a href="https://www.ilrc.org/red-cards" target="_blank" rel="noopener" data-i18n="kyr_link_ilrc">ILRC Red Cards →</a></p>
+      <p style="color:var(--muted-soft);font-family:'Space Mono',monospace;font-size:11px">Community Watch · v0.4 · prototype</p>
+    </div>`,
+  invite:()=>`<div class="stub"><div class="stub-ico">💗</div><p>Share Community Watch with your community.</p></div>
+    <button class="submit-btn" id="shareBtn" style="background:var(--calm)">Share link</button>`,
+  editmap:()=>`<div class="set-text">
+      <h5>How to report responsibly</h5>
+      <p>Report only what you see in <b>public</b>. Be specific about place and time.</p>
+      <p><b>Never</b> post a person's name, face, license plate, or home address — not agents, not anyone.</p>
+      <p>No threats, and nothing that encourages confronting or interfering with law enforcement.</p>
+      <p>Reports are unverified — use your own judgment, and flag anything that breaks these rules.</p>
+    </div>`
+};
+
+function buildDrawer(){
+  const b=$("#drawerBody"); if(b.dataset.built) return; b.dataset.built="1";
+  MENU.forEach(sec=>{
+    if(sec.title){ const l=document.createElement("div"); l.className="menu-group-label"; l.textContent=sec.title; b.appendChild(l); }
+    sec.items.forEach(it=>{
+      const btn=document.createElement("button"); btn.className="menu-item";
+      btn.innerHTML=`<span class="menu-ico" style="background:${it.color}">${it.icon}</span>
+        <span class="menu-label">${it.label}</span><span class="menu-chev">›</span>`;
+      btn.onclick=()=>openDetail(it.id);
+      b.appendChild(btn);
+    });
+  });
+}
+function openDrawer(){ buildDrawer(); $("#drawerScrim").classList.add("show"); }
+function closeDrawer(){ $("#drawerScrim").classList.remove("show"); }
+function openDetail(id){
+  const item=MENU_FLAT[id]; if(!item) return;
+  $("#sdTitle").textContent=item.label;
+  const body=$("#sdBody");
+  body.innerHTML = DETAIL[id] ? DETAIL[id]() : stub(item.label,item.icon);
+  bindDetail(body);
+  const sd=$("#settingsDetail"); sd.classList.add("show"); sd.setAttribute("aria-hidden","false");
+}
+function closeDetail(){ const sd=$("#settingsDetail"); sd.classList.remove("show"); sd.setAttribute("aria-hidden","true"); }
+function bindDetail(body){
+  body.querySelectorAll("[data-set]").forEach(inp=>inp.onchange=()=>{
+    settings[inp.dataset.set]=inp.checked; persistSettings(); applySettings(); });
+  body.querySelectorAll("[data-lang]").forEach(b=>b.onclick=()=>{
+    settings.lang=b.dataset.lang; persistSettings();
+    body.querySelectorAll("[data-lang]").forEach(x=>x.classList.toggle("active",x===b));
+    applyLang(); });
+  body.querySelectorAll("[data-layer]").forEach(b=>b.onclick=()=>{
+    settings.mapLayer=b.dataset.layer; persistSettings();
+    body.querySelectorAll("[data-layer]").forEach(x=>x.classList.toggle("active",x===b));
+    renderMarkers(); });
+  body.querySelectorAll("[data-scope2]").forEach(b=>b.onclick=()=>{
+    settings.notifyScope=b.dataset.scope2; persistSettings();
+    body.querySelectorAll("[data-scope2]").forEach(x=>x.classList.toggle("active",x===b));
+    const rb=body.querySelector("#radiusBox"); if(rb) rb.classList.toggle("hide", settings.notifyScope!=="radius");
+    const hb=body.querySelector("#homeBox"); if(hb) hb.classList.toggle("hide", settings.notifyScope==="radius");
+  });
+  const hs=body.querySelector("#homeState"), hc=body.querySelector("#homeCity");
+  if(hs && hc){
+    hs.innerHTML='<option value="">Choose state…</option>'+
+      Object.keys(STATES).sort((a,b)=>STATES[a].n.localeCompare(STATES[b].n)).map(c=>`<option value="${c}">${STATES[c].n}</option>`).join("");
+    const fillHomeCities=()=>{ const sc=settings.notifyHomeState;
+      hc.innerHTML='<option value="">All cities in state</option>'+(sc?STATES[sc].cities.map(ct=>`<option value="${ct[0]}">${ct[0]}</option>`).join(""):"");
+      hc.disabled=!sc; };
+    hs.value=settings.notifyHomeState||""; fillHomeCities(); hc.value=settings.notifyHomeCity||"";
+    hs.onchange=()=>{ settings.notifyHomeState=hs.value||null; settings.notifyHomeCity=null; persistSettings(); fillHomeCities(); };
+    hc.onchange=()=>{ settings.notifyHomeCity=hc.value||null; persistSettings(); };
+  }
+  body.querySelectorAll("[data-mi]").forEach(b=>b.onclick=()=>{
+    settings.notifyRadius=+b.dataset.mi; persistSettings();
+    body.querySelectorAll("[data-mi]").forEach(x=>x.classList.toggle("active",x===b));
+  });
+  const setLocBtn=body.querySelector("#setNotifyLoc");
+  if(setLocBtn) setLocBtn.onclick=()=>{
+    const st=body.querySelector("#notifyLocStatus");
+    if(!navigator.geolocation){ if(st){st.classList.add("warn");st.textContent="Location unavailable on this device.";} return; }
+    if(st){ st.classList.remove("warn"); st.textContent="Locating…"; }
+    navigator.geolocation.getCurrentPosition(p=>{
+      settings.notifyLat=round(p.coords.latitude); settings.notifyLng=round(p.coords.longitude); persistSettings();
+      if(st){ st.classList.remove("warn"); st.textContent="📍 Your location is saved"; }
+    },()=>{ if(st){ st.classList.add("warn"); st.textContent="Couldn't get your location."; } },{enableHighAccuracy:true,timeout:8000});
+  };
+  const enToggle=body.querySelector('[data-set="notifyEnabled"]');
+  if(enToggle) enToggle.addEventListener("change",()=>{ if(enToggle.checked) enableNotifications(); });
+  const share=body.querySelector("#shareBtn");
+  if(share) share.onclick=async()=>{
+    const d={title:"Community Watch",text:"Community awareness map — see and report local activity.",url:location.href};
+    try{ if(navigator.share){ await navigator.share(d); } else { await navigator.clipboard.writeText(location.href); toast(tr("t_link_copied")); } }catch(e){}
+  };
+}
+function applySettings(){
+  document.body.classList.toggle("big-markers", !!settings.bigMarkers);
+  if(streetLayer && map){
+    if(settings.showStreets){ if(!map.hasLayer(streetLayer)) streetLayer.addTo(map); }
+    else if(map.hasLayer(streetLayer)) map.removeLayer(streetLayer);
+  }
+  renderMarkers();
+}
+function persistSettings(){ Store.saveP("cw_settings", settings); }
+function showOnboard(){ const o=document.getElementById("onboard"); if(o) o.style.display="flex"; }
+function closeOnboard(){ const o=document.getElementById("onboard"); if(o) o.style.display="none";
+  settings.onboarded=true; persistSettings(); }
+let notifiedIds = new Set();
+let notifyPrimed = false;
+function enableNotifications(){
+  allReports().forEach(r=>notifiedIds.add(r.id));   // only future reports will alert
+  notifyPrimed = true;
+  if("Notification" in window && Notification.permission==="default"){
+    try{ Notification.requestPermission(); }catch(e){}
+  }
+}
+function milesBetween(aLat,aLng,bLat,bLng){
+  const R=3958.8, toR=Math.PI/180;
+  const dLat=(bLat-aLat)*toR, dLng=(bLng-aLng)*toR;
+  const s=Math.sin(dLat/2)**2 + Math.cos(aLat*toR)*Math.cos(bLat*toR)*Math.sin(dLng/2)**2;
+  return 2*R*Math.asin(Math.sqrt(s));
+}
+function matchesNotify(r){
+  if(r.isDemo) return false;
+  if(settings.notifySafetyOnly && (TYPES[r.type]||{}).group!=="safety") return false;
+  if(settings.notifyScope==="radius"){
+    if(settings.notifyLat==null) return false;
+    return milesBetween(settings.notifyLat, settings.notifyLng, r.lat, r.lng) <= (+settings.notifyRadius||10);
+  }
+  if(settings.notifyHomeCity) return r.state===settings.notifyHomeState && r.city===settings.notifyHomeCity;
+  if(settings.notifyHomeState) return r.state===settings.notifyHomeState;
+  return false;   // no home area set yet
+}
+let notifyTimes=[];
+function canNotify(){ const now=Date.now(); notifyTimes=notifyTimes.filter(t=>t>now-60000);
+  if(notifyTimes.length>=5) return false; notifyTimes.push(now); return true; }
+function fireNotify(title, bodyTxt){
+  if("Notification" in window && Notification.permission==="granted" && canNotify()){ try{ new Notification(title,{body:bodyTxt}); }catch(e){} }
+  toast(title + (bodyTxt?` · ${bodyTxt}`:""));
+}
+function checkNotifications(){
+  if(!settings.notifyEnabled) return;
+  if(!notifyPrimed){ allReports().forEach(r=>notifiedIds.add(r.id)); notifyPrimed=true; return; }
+  const matches=[];
+  allReports().filter(visible).forEach(r=>{ if(notifiedIds.has(r.id)) return; notifiedIds.add(r.id); if(matchesNotify(r)) matches.push(r); });
+  if(!matches.length) return;
+  if(matches.length>2){ fireNotify("Community Watch", `${matches.length} new reports in your area`); return; }
+  matches.forEach(r=>{
+    const t=TYPES[r.type]||TYPES.other;
+    const where=[r.city,r.state].filter(Boolean).join(", ")||"nearby";
+    fireNotify(`${t.icon} ${t.label}`, `${where}${r.note?" — "+r.note:""}`);
+  });
+}
+function beep(){
+  try{ const a=new (window.AudioContext||window.webkitAudioContext)();
+    const o=a.createOscillator(), g=a.createGain(); o.connect(g); g.connect(a.destination);
+    o.type="sine"; o.frequency.value=880; g.gain.value=.06; o.start(); o.stop(a.currentTime+.13);
+  }catch(e){}
+}
+
+/* ============ Boot ============ */
+function fixMapSize(){ if(map) map.invalidateSize(); }
+(function start(){
+  // Wire up all controls and render FIRST — never block the UI on storage or network.
+  try{ wire(); }catch(e){ console.error("wire:",e); }
+  try{ initMap(); }catch(e){ console.error("initMap:",e); }
+  refresh();
+  try{ applyLang(); }catch(e){}
+  // Load saved settings in the background and apply them whenever they arrive.
+  (async()=>{ try{ const saved = await Store.loadP("cw_settings", {});
+    settings = Object.assign(settings, saved||{}); }catch(e){}
+    try{ applySettings(); }catch(e){}
+    try{ applyLang(); }catch(e){}
+    try{ if(!settings.onboarded) showOnboard(); }catch(e){} })();
+  // Register the service worker (PWA install + offline shell). No-ops in the in-app preview.
+  if("serviceWorker" in navigator && location.protocol.startsWith("http")){
+    navigator.serviceWorker.register("sw.js").catch(()=>{}); }
+  window.addEventListener("load", ()=>setTimeout(fixMapSize,120));
+  [150,400,900].forEach(t=>setTimeout(fixMapSize,t));
+  if(window.ResizeObserver) new ResizeObserver(()=>fixMapSize()).observe(document.getElementById("map"));
+  setInterval(refresh, 15000);        // live-ish sync across users
+  setInterval(()=>{ renderMarkers(); renderBoard(); updateStatus(); }, 60000); // age decay
+})();
+</script>
+</body>
+</html>
